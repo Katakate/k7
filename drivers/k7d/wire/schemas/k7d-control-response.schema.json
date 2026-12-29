@@ -1,0 +1,3369 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Response",
+  "description": "A control-plane response.",
+  "oneOf": [
+    {
+      "description": "Reply to `ping`.",
+      "type": "object",
+      "required": [
+        "status",
+        "version"
+      ],
+      "properties": {
+        "fork_nonquiescent_blk": {
+          "description": "Process-wide count of forks that took a full dump because a virtio-blk worker missed the 200 ms park deadline.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "fork_nonquiescent_net": {
+          "description": "Same, for virtio-net.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pong"
+          ]
+        },
+        "version": {
+          "description": "Daemon version.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Reply to `hello`: the daemon's protocol version and crate version.",
+      "type": "object",
+      "required": [
+        "daemon_version",
+        "proto",
+        "status",
+        "version"
+      ],
+      "properties": {
+        "daemon_version": {
+          "description": "`CARGO_PKG_VERSION` of the daemon.",
+          "type": "string"
+        },
+        "proto": {
+          "description": "`k7d-control`.",
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "hello"
+          ]
+        },
+        "version": {
+          "description": "Daemon protocol version.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    {
+      "description": "Reply to `capabilities`.",
+      "type": "object",
+      "required": [
+        "backends",
+        "status"
+      ],
+      "properties": {
+        "backends": {
+          "description": "One entry per backend this daemon can boot.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/BackendCapabilities"
+          }
+        },
+        "dilation_probe_error": {
+          "description": "Why the dilation probe failed, when it did. The bool on each backend is then false; this string is the reason.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "capabilities"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Reply to `create_vm`.",
+      "type": "object",
+      "required": [
+        "guest_cid",
+        "status",
+        "vm_id"
+      ],
+      "properties": {
+        "agent_endpoint": {
+          "description": "How to reach this VM's guest agent. `Vsock { cid }` for native VMs (the same value as `guest_cid`), `FcUds { path }` for Firecracker ones, whose `guest_cid` is meaningless to the host. `None` only from a daemon without Firecracker support.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/AgentEndpoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "guest_cid": {
+          "description": "Guest vsock CID clients connect to.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "pod_netns_attached": {
+          "description": "Whether the TAP was attached into the CNI pod netns. `true` only when `NetConfig.pod_netns` was set and attach succeeded; `false` when no netns was requested (host-bridge is then correct). A requested attach that fails is an error, not `false`.",
+          "default": false,
+          "type": "boolean"
+        },
+        "pooled": {
+          "description": "Whether this VM was served from the warm pool instead of cold-booted. Loud so tests can assert the fast path was taken rather than inferring it from timing.",
+          "default": false,
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "vm_created"
+          ]
+        },
+        "vm_id": {
+          "description": "New VM identifier.",
+          "type": "string"
+        },
+        "vm_index": {
+          "description": "`vm_index` allocated on the cluster bridge (`None` when the VM has no network). Determines the guest IP `10.200.0.{2 + vm_index}`.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    {
+      "description": "Reply to `vm_status`.",
+      "type": "object",
+      "required": [
+        "guest_cid",
+        "state",
+        "status",
+        "vm_id"
+      ],
+      "properties": {
+        "backend": {
+          "description": "VMM engine this VM runs on. Absent in a reply from a daemon that predates the field: those VMs are native.",
+          "default": "native",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Backend"
+            }
+          ]
+        },
+        "block_devices": {
+          "description": "Number of virtio-blk devices attached.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "fork_memory_full_copy": {
+          "description": "Whether this VM's memory is a full memfd copy of its fork source rather than `CoW` `MAP_PRIVATE` (always `false` for cold boots; the fork-path invariant probe).",
+          "default": false,
+          "type": "boolean"
+        },
+        "guest_cid": {
+          "description": "Guest vsock CID.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "kernel": {
+          "description": "The guest kernel this VM actually booted. Reported so \"which guest is this VM running\" is a question the socket answers, and so the suite can assert that nobody but the daemon chose it (CHALLENGES #72).",
+          "default": "",
+          "type": "string"
+        },
+        "state": {
+          "description": "Lifecycle state.",
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "vm_state"
+          ]
+        },
+        "virtiofs_shares": {
+          "description": "Number of virtiofs shares attached (the block-path suites assert this is 0 for normal pods and non-zero exactly when the shim fell back to virtiofs).",
+          "default": 0,
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "vm_id": {
+          "description": "VM identifier.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Reply to `list_vms`.",
+      "type": "object",
+      "required": [
+        "status",
+        "vms"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "vm_list"
+          ]
+        },
+        "vms": {
+          "description": "One entry per VM.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/VmInfo"
+          }
+        }
+      }
+    },
+    {
+      "description": "Reply to `dump_serial`.",
+      "type": "object",
+      "required": [
+        "console",
+        "status",
+        "vm_id"
+      ],
+      "properties": {
+        "console": {
+          "description": "Everything the guest has written to its console so far (lossy UTF-8).",
+          "type": "string"
+        },
+        "guest_cid": {
+          "description": "Guest vsock CID of the VM whose console was dumped.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "serial_dump"
+          ]
+        },
+        "vm_id": {
+          "description": "VM identifier. Tree members use `{tree_id}/{node_id}` (they carry no daemon-registry `vm_id`).",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Reply to `lookup_sandbox` / `reattach_sandbox`.",
+      "type": "object",
+      "required": [
+        "guest_cid",
+        "status",
+        "vm_id"
+      ],
+      "properties": {
+        "agent_endpoint": {
+          "description": "How to reach the guest agent — what a reattaching shim dials. `None` only from a daemon without Firecracker support.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/AgentEndpoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "backend": {
+          "description": "VMM engine this sandbox's VM runs on. Absent in a reply from a daemon that predates the field: those VMs are native.",
+          "default": "native",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Backend"
+            }
+          ]
+        },
+        "cluster_id": {
+          "description": "Cluster bridge identity, when networked.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "frozen": {
+          "description": "The VM was paused by `sandbox_pause` (not `pause_vm`). The shim answers an exec liveness probe and fails other execs instead of dialing a guest that cannot reply.",
+          "default": false,
+          "type": "boolean"
+        },
+        "guest_cid": {
+          "description": "Guest vsock CID the agent answers on.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "liveness_exec": {
+          "description": "Exec commands of the pod's liveness probes, set while `frozen`. The shim exits 0 for an argv equal to one of these.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "pod_netns_attached": {
+          "description": "Whether the VM's TAP sits inside the CNI pod netns.",
+          "default": false,
+          "type": "boolean"
+        },
+        "readiness_exec": {
+          "description": "Exec commands of the pod's readiness probes, set while `frozen`. Any other non-liveness exec exits non-zero.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "sandbox_found"
+          ]
+        },
+        "vcpus": {
+          "description": "Guest vCPU count. Defaults to 1 for older peers.",
+          "default": 1,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "vm_id": {
+          "description": "Daemon-side VM identifier.",
+          "type": "string"
+        },
+        "vm_index": {
+          "description": "`vm_index` on the cluster bridge, when networked.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    {
+      "description": "Reply to `sandbox_snapshot`.",
+      "type": "object",
+      "required": [
+        "bytes_disk",
+        "bytes_mem",
+        "content_digest",
+        "created_at_unix",
+        "incremental",
+        "keyframe_uuid",
+        "sessions_interrupted",
+        "snapshot_id",
+        "status"
+      ],
+      "properties": {
+        "bytes_disk": {
+          "description": "Allocated bytes of the writable-disk clones.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "bytes_mem": {
+          "description": "Allocated bytes of memory keyframe and state files.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "content_digest": {
+          "description": "`sha256-v2:` plus 64 hex digits over the keyframe files. rc1 and rc2 stored `sha256:`, which is not this format.",
+          "type": "string"
+        },
+        "created_at_unix": {
+          "description": "Unix seconds at capture.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "incremental": {
+          "description": "Whether the keyframe was a dirty delta onto the previous one.",
+          "type": "boolean"
+        },
+        "keyframe_uuid": {
+          "description": "Identity of the memory keyframe.",
+          "type": "string"
+        },
+        "sessions_interrupted": {
+          "description": "This call dropped live agent sessions. True for a native snapshot, which restore-swaps the VM onto the new keyframe. False for Firecracker (same process, pause and resume) and when `if_name_exists: \"return\"` replied with a snapshot that already existed.",
+          "type": "boolean"
+        },
+        "snapshot_id": {
+          "description": "New snapshot identity.",
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "snapshot_taken"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Reply to `sandbox_snapshot_list`.",
+      "type": "object",
+      "required": [
+        "snapshots",
+        "status"
+      ],
+      "properties": {
+        "snapshots": {
+          "description": "Matching snapshots, oldest first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SnapshotRecord"
+          }
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "snapshot_list"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Reply to `sandbox_snapshot_delete`.",
+      "type": "object",
+      "required": [
+        "snapshot_id",
+        "status"
+      ],
+      "properties": {
+        "snapshot_id": {
+          "description": "The deleted snapshot.",
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "snapshot_deleted"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Reply to `snapshot_export`.",
+      "type": "object",
+      "required": [
+        "manifest",
+        "snapshot_id",
+        "status"
+      ],
+      "properties": {
+        "manifest": {
+          "description": "Manifest written to the export directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/BundleManifest"
+            }
+          ]
+        },
+        "snapshot_id": {
+          "description": "The held snapshot.",
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "snapshot_exported"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Reply to `snapshot_import`.",
+      "type": "object",
+      "required": [
+        "snapshot_id",
+        "status"
+      ],
+      "properties": {
+        "snapshot_id": {
+          "description": "The registered snapshot. Same id the bundle carried.",
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "snapshot_imported"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Reply to `sandbox_rollback`.",
+      "type": "object",
+      "required": [
+        "agent_endpoint",
+        "guest_cid",
+        "sandbox_id",
+        "snapshot_id",
+        "status",
+        "vm_id"
+      ],
+      "properties": {
+        "agent_endpoint": {
+          "description": "How to reach the agent now. Changes on Firecracker.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/AgentEndpoint"
+            }
+          ]
+        },
+        "guest_cid": {
+          "description": "Guest CID (unchanged on native; 0 on Firecracker).",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "sandbox_id": {
+          "description": "The sandbox rolled back.",
+          "type": "string"
+        },
+        "snapshot_id": {
+          "description": "The snapshot it now runs from.",
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "sandbox_rolled_back"
+          ]
+        },
+        "vm_id": {
+          "description": "Its VM, unchanged.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Reply to `sandbox_pause` / `sandbox_resume`.",
+      "type": "object",
+      "required": [
+        "frozen",
+        "sandbox_id",
+        "status",
+        "vm_id"
+      ],
+      "properties": {
+        "frozen": {
+          "description": "Whether it is paused now.",
+          "type": "boolean"
+        },
+        "sandbox_id": {
+          "description": "The sandbox.",
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "sandbox_state"
+          ]
+        },
+        "vm_id": {
+          "description": "Its VM.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Reply to `sandbox_post_fork`, after the guest has finished.",
+      "type": "object",
+      "required": [
+        "garp",
+        "hooks",
+        "hostname",
+        "machine_id",
+        "reseeded",
+        "sandbox_id",
+        "ssh_host_keys",
+        "status",
+        "vm_id"
+      ],
+      "properties": {
+        "garp": {
+          "description": "Interfaces a gratuitous ARP went out on.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "hooks": {
+          "description": "`post-fork.d` scripts that ran, in order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "hostname": {
+          "description": "Hostname set by this call. Empty: this op does not rename.",
+          "type": "string"
+        },
+        "machine_id": {
+          "description": "The new `/etc/machine-id`, without the trailing newline.",
+          "type": "string"
+        },
+        "reseeded": {
+          "description": "The CRNG was re-keyed from host entropy.",
+          "type": "boolean"
+        },
+        "sandbox_id": {
+          "description": "The sandbox.",
+          "type": "string"
+        },
+        "ssh_host_keys": {
+          "description": "Host key files regenerated. Empty when the guest has none.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "sandbox_post_fork"
+          ]
+        },
+        "vm_id": {
+          "description": "Its VM.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Reply to `usage`. Rows are ordered by `sandbox_id`.",
+      "type": "object",
+      "required": [
+        "sandboxes",
+        "status"
+      ],
+      "properties": {
+        "sandboxes": {
+          "description": "One row per sandbox. Empty when the daemon has none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SandboxUsageInfo"
+          }
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "sandbox_usage"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Reply to `fork_vm`.",
+      "type": "object",
+      "required": [
+        "guest_cid",
+        "source_guest_cid",
+        "status",
+        "vm_id"
+      ],
+      "properties": {
+        "agent_endpoint": {
+          "description": "How to reach the child's guest agent. Required for Firecracker (`FcUds`); native is `Vsock`.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/AgentEndpoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dilation": {
+          "description": "Child dilation factor after the fork.",
+          "default": 1,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "guest_cid": {
+          "description": "The fork's guest vsock CID. Firecracker forks are not reachable over `AF_VSOCK`; this is 0 (`VMADDR_CID_HYPERVISOR`) and the shim must use `agent_endpoint`.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "source_guest_cid": {
+          "description": "The source's guest vsock CID. Preserved across the first fork's prepare swap — echoed back so clients can assert it, not because it changes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "vm_forked"
+          ]
+        },
+        "vm_id": {
+          "description": "New VM identifier.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Reply to `tree_create` / `tree_create_cluster` / `tree_adopt_cluster`.",
+      "type": "object",
+      "required": [
+        "guest_cids",
+        "root_id",
+        "status",
+        "tree_id"
+      ],
+      "properties": {
+        "agent_endpoints": {
+          "description": "Agent endpoints of the same members, same order. Empty `guest_cids` plus `FcUds` entries here is a Firecracker tree.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AgentEndpoint"
+          }
+        },
+        "guest_cids": {
+          "description": "Guest vsock CIDs of the root payload's members, ordered by `vm_index` (one entry for a single-VM tree).",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0.0
+          }
+        },
+        "max_pause_ns": {
+          "description": "`max(pause_ns)`, or 0 when unmeasured.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "pause_ns": {
+          "description": "Per-member host-ns the guest did not run for the root keyframe of a native cluster tree (same order as `guest_cids`): pause, the coordinated parallel dump, and the restore-swap. Empty for single-VM and Firecracker trees.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0.0
+          }
+        },
+        "root_id": {
+          "description": "Root node id (always `\"root\"` today).",
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "tree_created"
+          ]
+        },
+        "tree_id": {
+          "description": "Tree identifier.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Reply to `tree_fork` / `tree_rollback`.",
+      "type": "object",
+      "required": [
+        "guest_cids",
+        "node_id",
+        "status"
+      ],
+      "properties": {
+        "agent_endpoints": {
+          "description": "Agent endpoints of the same members, same order.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AgentEndpoint"
+          }
+        },
+        "dilation": {
+          "description": "Child dilation factor after the fork.",
+          "default": 1,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "fork_memory_full_copy": {
+          "description": "Per-member (same order as `guest_cids`): whether the fork's memory is a full memfd copy rather than `CoW` `MAP_PRIVATE` (block-path cluster forks must be all-false; only virtiofs-backed sources full-copy).",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "boolean"
+          }
+        },
+        "guest_cids": {
+          "description": "Guest vsock CIDs of the new branch's members.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0.0
+          }
+        },
+        "latency_ns": {
+          "description": "Host wall time of the fork/rollback (control-plane measurement; not stored in `tree.json`).",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "node_id": {
+          "description": "The new branch's node id.",
+          "type": "string"
+        },
+        "pause_skew_ns": {
+          "description": "Firecracker cluster-fork pause skew (`max − min`), when this fork paused members in parallel. `None` on native lockstep.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "tree_forked"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Reply to `tree_fork_batch`.",
+      "type": "object",
+      "required": [
+        "forks",
+        "status"
+      ],
+      "properties": {
+        "forks": {
+          "description": "One entry per requested label, in the same order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/TreeForkedBranch"
+          }
+        },
+        "latency_ns": {
+          "description": "Host wall time of the whole batch (one dirty-bitmap capture + N forks). Same value is copied onto each [`TreeForkedBranch::latency_ns`].",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "pause_skew_ns": {
+          "description": "Firecracker cluster-fork pause skew for the batch.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "tree_fork_batch"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Reply to `tree_prepare_fork_source`.",
+      "type": "object",
+      "required": [
+        "guest_cids",
+        "latency_ns",
+        "node_id",
+        "status",
+        "wrote_base"
+      ],
+      "properties": {
+        "agent_endpoints": {
+          "description": "Agent endpoints after prepare, same order.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AgentEndpoint"
+          }
+        },
+        "base_disk_bytes": {
+          "description": "Physical bytes the keyframe added to the filesystem — the dirty set on the incremental path, the whole guest span on the full one. The daemon reports it because nothing on the host can measure it afterwards: a reflinked file's `stat` reports its logical length and `st_blocks` counts extents it only shares (CHALLENGES #152).",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "guest_cids": {
+          "description": "Guest vsock CIDs after prepare (CID is preserved).",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0.0
+          }
+        },
+        "latency_ns": {
+          "description": "Host wall time of the prepare (includes snapshot + restore when `wrote_base` is true).",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "node_id": {
+          "description": "Node that is now a warm-fork source.",
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "tree_prepared"
+          ]
+        },
+        "wrote_base": {
+          "description": "`true` when this call wrote a new base snapshot. `false` when the node was already prepared (idempotent no-op).",
+          "type": "boolean"
+        },
+        "wrote_base_incremental": {
+          "description": "`true` when the keyframe was written **incrementally** — `FICLONE` of an ancestor `memory.bin` plus this node's dirty pages, costing O(divergence) instead of O(guest RAM). A refresh of an adopted root is incremental against that root's own keyframe. `false` for a first full dump, a virtiofs payload, an idempotent no-op, or a loud fallback because the tree root is not on a reflink filesystem.",
+          "default": false,
+          "type": "boolean"
+        }
+      }
+    },
+    {
+      "description": "Reply to `warp_clock`.",
+      "type": "object",
+      "required": [
+        "cluster_id",
+        "delta_ms",
+        "latency_ns",
+        "status",
+        "vm_ids"
+      ],
+      "properties": {
+        "cluster_id": {
+          "description": "Cluster whose VMs moved.",
+          "type": "string"
+        },
+        "delta_ms": {
+          "description": "The delta every guest's clock advanced by.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "latency_ns": {
+          "description": "Daemon-side wall time of pause-all → warp-all → resume-all (measured here, not around the socket).",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "warped"
+          ]
+        },
+        "vm_ids": {
+          "description": "The VMs that were warped, in `vm_index` order. All of them or none — a warp that fails on one member rolls that member back and errors.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "description": "Reply to `set_dilation`.",
+      "type": "object",
+      "required": [
+        "cluster_id",
+        "factor",
+        "latency_ns",
+        "status",
+        "vm_ids"
+      ],
+      "properties": {
+        "cluster_id": {
+          "description": "Cluster whose members changed rate.",
+          "type": "string"
+        },
+        "factor": {
+          "description": "The factor every member now runs at.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "latency_ns": {
+          "description": "Daemon-side wall time of pause-all → set-all → resume-all.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "dilation_set"
+          ]
+        },
+        "vm_ids": {
+          "description": "The VMs that were switched, in `vm_index` order. All of them or none — a member that refuses the factor puts the ones already switched back before the error is returned. Members owned by a `ClusterSnapshotTree` have no registry VM id and are reported positionally as `{cluster_id}#{index}`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "description": "Reply to `auto_warp`, `auto_warp_status` and `auto_warp_hold`.",
+      "type": "object",
+      "required": [
+        "cluster_id",
+        "holders",
+        "mode",
+        "stats",
+        "status"
+      ],
+      "properties": {
+        "cluster_id": {
+          "description": "Cluster the counters belong to.",
+          "type": "string"
+        },
+        "holders": {
+          "description": "Holders currently blocking the loop, in name order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mode": {
+          "description": "Mode now in force.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/AutoWarpMode"
+            }
+          ]
+        },
+        "stats": {
+          "description": "Host-time counters of the loop (of the *last* loop, when `mode` is `off`). All zero for a cluster that never ran one.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/AutoWarpStats"
+            }
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "auto_warp"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Reply to `tree_resume`.",
+      "type": "object",
+      "required": [
+        "guest_cids",
+        "node_id",
+        "status"
+      ],
+      "properties": {
+        "agent_endpoints": {
+          "description": "Agent endpoints of the resumed members, same order.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AgentEndpoint"
+          }
+        },
+        "at_rest_ms": {
+          "description": "Guest-time milliseconds the snapshot spent at rest (`(now − capture) × dilation`). Reported for `frozen` as well — that mode does not add the gap, it only says how long the lab sat. The longest member, for a cluster. `0` when the snapshot has no kvmclock reading, and for a Firecracker resume (that path does not rebase kvmclock).",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "guest_cids": {
+          "description": "Fresh guest vsock CIDs of the resumed members.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0.0
+          }
+        },
+        "node_id": {
+          "description": "The resumed node id.",
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "tree_resumed"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Reply to `tree_open`.",
+      "type": "object",
+      "required": [
+        "nodes",
+        "root_id",
+        "status",
+        "tree_id"
+      ],
+      "properties": {
+        "nodes": {
+          "description": "Every node's metadata. `open()` forces previously-Live nodes to Suspended — the caller must `tree_resume` to go live.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/NodeInfo"
+          }
+        },
+        "root_id": {
+          "description": "Root node id (always `\"root\"` today).",
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "tree_opened"
+          ]
+        },
+        "tree_id": {
+          "description": "Tree identifier.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Reply to `tree_auto_evict`.",
+      "type": "object",
+      "required": [
+        "evicted",
+        "status"
+      ],
+      "properties": {
+        "evicted": {
+          "description": "Node ids that were evicted (may be empty).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "tree_evicted"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Reply to `tree_nodes`.",
+      "type": "object",
+      "required": [
+        "nodes",
+        "status"
+      ],
+      "properties": {
+        "budget": {
+          "description": "Resource budget.",
+          "default": {
+            "max_chain_depth": 1,
+            "max_disk_bytes": 34359738368,
+            "max_live_ram_bytes": 8589934592,
+            "max_live_vms": 8
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/TreeBudget"
+            }
+          ]
+        },
+        "dilation_ladder": {
+          "description": "Ladder currently stored for each node the loop knows, highest rung first. Empty when this daemon never armed the node. The UI highlights the rung equal to `live_dilation`.",
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            }
+          }
+        },
+        "dilation_policy": {
+          "description": "Dilation loop mode of each node, including `fixed`. Absent for a node this daemon did not arm (a tree opened from disk has none — the loop is not persisted).",
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/DilationPolicyMode"
+          }
+        },
+        "dilation_trajectory": {
+          "description": "Factors the loop has run this node at, oldest first, including the factor it started at. A change appends one rung. Empty for `fixed` and for a node whose loop has not been armed. `live_dilation` is the factor the VM is at now (the last entry, once the loop has applied a change).",
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            }
+          }
+        },
+        "live_agent_endpoints": {
+          "description": "Live agent endpoints keyed by node id, same shape.",
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/AgentEndpoint"
+            }
+          }
+        },
+        "live_cpu": {
+          "description": "Per live node, one entry per native member, in member order. `cpu_percent` is absent until two samples at least 200 ms apart exist. Firecracker members are omitted.",
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/CpuMember"
+            }
+          }
+        },
+        "live_dilation": {
+          "description": "Time dilation factor of each live node (a cluster's members all share one). Absent for nodes with no live payload. The gym reads this to check a reused source tree runs at the factor its config promises.",
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          }
+        },
+        "live_guest_cids": {
+          "description": "Live vsock CIDs keyed by node id. Empty vec = no live payload. Not persisted in `tree.json`.",
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          }
+        },
+        "live_ksm": {
+          "description": "Per live node, one entry per native member, in member order. `ksm_merging_pages` is that guest VMA's smaps KSM pages; `ksm_stat` is the owning process's `/proc/<pid>/ksm_stat` (process-wide, so it repeats). Empty when the node has no live native members. A tree that did not opt in still reports zeros, which is how \"ksm off means no merging\" is observed.",
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/KsmMember"
+            }
+          }
+        },
+        "nodes": {
+          "description": "Every node's metadata.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/NodeInfo"
+          }
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "tree_node_list"
+          ]
+        },
+        "usage": {
+          "description": "Current resource usage (orchestrator-side; not Lean).",
+          "default": {
+            "disk_bytes": 0,
+            "live_node_count": 0,
+            "live_ram_bytes": 0,
+            "live_vm_count": 0,
+            "total_nodes": 0
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/TreeUsageInfo"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "description": "Reply to `tree_list`.",
+      "type": "object",
+      "required": [
+        "status",
+        "trees"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "tree_list"
+          ]
+        },
+        "trees": {
+          "description": "One summary per tree.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/TreeSummary"
+          }
+        }
+      }
+    },
+    {
+      "description": "First reply to `tree_watch` — current snapshot(s). Further lines on the same connection are [`Response::TreeEvent`].",
+      "type": "object",
+      "required": [
+        "status",
+        "trees"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "tree_watching"
+          ]
+        },
+        "trees": {
+          "description": "One snapshot per matched tree (empty if the daemon owns none and the watch was unscoped).",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/TreeWatchSnapshot"
+          }
+        }
+      }
+    },
+    {
+      "description": "Streamed tree mutation (after [`Response::TreeWatching`]).",
+      "type": "object",
+      "required": [
+        "op",
+        "status",
+        "tree_id"
+      ],
+      "properties": {
+        "latency_ns": {
+          "description": "Fork/rollback/batch wall time, when measured.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "node_id": {
+          "description": "Node the op targeted or produced.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "op": {
+          "description": "See [`TreeEvent::op`].",
+          "type": "string"
+        },
+        "pause_skew_ns": {
+          "description": "Firecracker cluster-fork pause skew, when measured.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "tree_event"
+          ]
+        },
+        "tree_id": {
+          "description": "Tree that changed.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Reply to `set_dilation_policy`.",
+      "type": "object",
+      "required": [
+        "ladder",
+        "mode",
+        "nodes",
+        "status",
+        "tree_id"
+      ],
+      "properties": {
+        "ladder": {
+          "description": "Ladder stored with the call (module default when the request omitted `config.ladder`).",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          }
+        },
+        "mode": {
+          "description": "Mode now stored on each listed node.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/DilationPolicyMode"
+            }
+          ]
+        },
+        "nodes": {
+          "description": "Node ids the call armed, in list order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "dilation_policy_set"
+          ]
+        },
+        "tree_id": {
+          "description": "Tree that was armed.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Reply to `pool_status`.",
+      "type": "object",
+      "required": [
+        "hits",
+        "idle",
+        "misses",
+        "size",
+        "status"
+      ],
+      "properties": {
+        "hits": {
+          "description": "`create_vm` requests served from the pool.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "idle": {
+          "description": "Idle agent-ready VMs currently acquirable.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "misses": {
+          "description": "Pool-enabled `create_vm` requests not served from the pool.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "size": {
+          "description": "Configured target of idle warm VMs (0 = pool disabled).",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pool_status"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Reply to `doctor`.",
+      "type": "object",
+      "required": [
+        "cgroup_v2",
+        "details",
+        "kvm",
+        "ok",
+        "status",
+        "tun",
+        "vhost_vsock"
+      ],
+      "properties": {
+        "cgroup_v2": {
+          "description": "Host is on the cgroup v2 unified hierarchy.",
+          "type": "boolean"
+        },
+        "details": {
+          "description": "One line per check (`ok`/`FAIL` + name + detail).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fc_fork_mode": {
+          "description": "`snapshot_type` Firecracker fork points are taken with (`diff` | `full`, from `K7D_FC_FORK_SNAPSHOT`). Reported here because a pin-around must be visible, not a silent fallback.",
+          "default": "",
+          "type": "string"
+        },
+        "ksm_run": {
+          "description": "`/sys/kernel/mm/ksm/run` (`0` stopped, `1` ksmd scanning, `2` unmerge). `None` when the kernel has no KSM sysfs. Read-only: k7d never writes that directory. Does not decide `ok` — a node with ksmd stopped is healthy.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "kvm": {
+          "description": "`/dev/kvm` is a character device.",
+          "type": "boolean"
+        },
+        "ok": {
+          "description": "All four checks passed.",
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "doctor"
+          ]
+        },
+        "tun": {
+          "description": "`/dev/net/tun` is a character device.",
+          "type": "boolean"
+        },
+        "vhost_vsock": {
+          "description": "`/dev/vhost-vsock` is a character device.",
+          "type": "boolean"
+        }
+      }
+    },
+    {
+      "description": "Reply to `replicate_copy`.",
+      "type": "object",
+      "required": [
+        "holes",
+        "members",
+        "sent",
+        "skipped",
+        "status"
+      ],
+      "properties": {
+        "holes": {
+          "description": "Logical hole bytes that were not written.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "members": {
+          "description": "VM directories. One for a VM, one per member for a cluster.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "sent": {
+          "description": "Bytes written.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "skipped": {
+          "description": "Bytes already on the target, or extents that still match.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "replicate_copied"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Reply to `replicate_restore`.",
+      "type": "object",
+      "required": [
+        "snapshot_ids",
+        "status"
+      ],
+      "properties": {
+        "snapshot_ids": {
+          "description": "One id per VM, in member order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "replicate_restored"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Reply to `replicate_fork`.",
+      "type": "object",
+      "required": [
+        "status",
+        "vm_ids"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "replicate_forked"
+          ]
+        },
+        "vm_ids": {
+          "description": "New VM ids, in the same order as `snapshot_ids`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "description": "Generic success (e.g. `stop_vm`).",
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Any failure. Never silently swallowed.",
+      "type": "object",
+      "required": [
+        "message",
+        "status"
+      ],
+      "properties": {
+        "message": {
+          "description": "Human-readable failure detail.",
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "error"
+          ]
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "AgentEndpoint": {
+      "description": "How a host-side client reaches the guest agent.\n\nNative guests listen on vsock. Firecracker adds a vsock-UDS variant.",
+      "oneOf": [
+        {
+          "description": "`AF_VSOCK` connect to `cid` on the host.",
+          "type": "object",
+          "required": [
+            "vsock"
+          ],
+          "properties": {
+            "vsock": {
+              "type": "object",
+              "required": [
+                "cid"
+              ],
+              "properties": {
+                "cid": {
+                  "description": "Guest vsock CID.",
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0.0
+                }
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Firecracker's vsock Unix-socket proxy: connect to `path`, send `CONNECT <agent port>\\n`, expect `OK <port>\\n` (the host client sends `CONNECT <port>` and expects `OK <port>`).",
+          "type": "object",
+          "required": [
+            "fc_uds"
+          ],
+          "properties": {
+            "fc_uds": {
+              "type": "object",
+              "required": [
+                "path"
+              ],
+              "properties": {
+                "path": {
+                  "description": "Host path of the microVM's `run/v.sock`.",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "AutoWarpMode": {
+      "description": "What the policy loop is doing for one cluster.",
+      "oneOf": [
+        {
+          "description": "No policy loop. `AutoWarp { mode: off }` stops a running one.",
+          "type": "string",
+          "enum": [
+            "off"
+          ]
+        },
+        {
+          "description": "Probe at `PROBE_RUN_PER_PAUSE`; when the whole cluster is provably idle, jump to just before its earliest armed deadline.",
+          "type": "string",
+          "enum": [
+            "jump"
+          ]
+        },
+        {
+          "description": "Warp by `MICRO_QUANTUM` every `MICRO_QUANTUM` regardless of idleness. Atomicity comes from the pause; the fidelity cost is timers firing late by at most the quantum.",
+          "type": "string",
+          "enum": [
+            "micro"
+          ]
+        }
+      ]
+    },
+    "AutoWarpStats": {
+      "description": "Serialisable snapshot of the daemon's `AutoWarpCounters`.",
+      "type": "object",
+      "required": [
+        "cycles",
+        "guest_ns_added",
+        "wall_ns_paused",
+        "warps"
+      ],
+      "properties": {
+        "apic_bus_cycle_fs": {
+          "description": "Measured APIC bus cycle in femtoseconds; absent until the loop has calibrated (see `Vm::calibrate_apic_bus_cycle_ns`).",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "cycles": {
+          "description": "Cycles attempted.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "decide_ns": {
+          "description": "The part spent on the predicate and the target.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "declines": {
+          "description": "Declines by reason; reasons that never fired are absent.",
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0.0
+          }
+        },
+        "freeze_ns": {
+          "description": "Of the pause, summed over members: freezing the virtio backends.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "guest_ns_added": {
+          "description": "Guest time added, summed over every warp.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "pause_ns": {
+          "description": "Of that, the part spent stopping the members.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "quiesce_ns": {
+          "description": "Of the pause, summed over members: waiting for the virtio worker threads to park.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "resume_failures": {
+          "description": "Members that failed to resume after a cycle. Non-zero is a bug, not a tuning signal: the loop logs each one at error level.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "resume_ns": {
+          "description": "The part spent starting the members again.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "stop_signal_rounds": {
+          "description": "How many signals it took in total. One per vCPU per cycle means every first signal landed.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "stop_vcpus_ns": {
+          "description": "Of the pause, summed over members: getting the vCPUs out of `KVM_RUN`.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "wall_ns_paused": {
+          "description": "Host wall time the cluster spent paused, summed over every cycle — declines included, because a decline costs the same pause.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "warp_ns": {
+          "description": "The part spent moving the clocks.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "warps": {
+          "description": "Cycles that moved the cluster's clocks.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "Backend": {
+      "description": "VMM engine a VM runs on.\n\nSerde names are `\"native\"` and `\"firecracker\"`. [`Default`] is [`Backend::Native`], which is what an omitted field means on a persisted record. A new create uses `default_create_backend` in `control` instead, and that is Firecracker.",
+      "oneOf": [
+        {
+          "description": "In-process KVM VMM (`crates/k7d/src/vm.rs`). One trust domain per host: every VM of the host shares the daemon process.",
+          "type": "string",
+          "enum": [
+            "native"
+          ]
+        },
+        {
+          "description": "Stock Firecracker under the stock jailer.",
+          "type": "string",
+          "enum": [
+            "firecracker"
+          ]
+        }
+      ]
+    },
+    "BackendCapabilities": {
+      "description": "One backend's row in a `capabilities` reply.",
+      "type": "object",
+      "required": [
+        "capabilities",
+        "kind"
+      ],
+      "properties": {
+        "capabilities": {
+          "description": "What that backend can do.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Capabilities"
+            }
+          ]
+        },
+        "kind": {
+          "description": "`native` or `firecracker`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Backend"
+            }
+          ]
+        }
+      }
+    },
+    "BundleFile": {
+      "description": "One file the bundle describes.",
+      "type": "object",
+      "required": [
+        "chunks",
+        "digest",
+        "kind",
+        "path"
+      ],
+      "properties": {
+        "chunks": {
+          "description": "Fixed-offset chunks covering the file from offset 0 with no gaps.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ChunkRecord"
+          }
+        },
+        "digest": {
+          "description": "File digest. Meaning depends on [`BundleFileKind`].",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Role of the file.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/BundleFileKind"
+            }
+          ]
+        },
+        "path": {
+          "description": "Path relative to the export directory. Not an absolute host path.",
+          "type": "string"
+        }
+      }
+    },
+    "BundleFileKind": {
+      "description": "What a file in the bundle is.",
+      "oneOf": [
+        {
+          "description": "A file from the snapshot directory (memory, device state, a writable disk). Never a `delta.pack`.",
+          "type": "string",
+          "enum": [
+            "snapshot"
+          ]
+        },
+        {
+          "description": "Guest kernel. `digest` is the sha256 of the file.",
+          "type": "string",
+          "enum": [
+            "kernel"
+          ]
+        },
+        {
+          "description": "Guest initrd. `digest` is the sha256 of the file.",
+          "type": "string",
+          "enum": [
+            "initrd"
+          ]
+        },
+        {
+          "description": "Erofs image. `digest` is the sha256 of its bytes, and [`IMAGES_DIR`]`/<digest>.erofs` is its name on import.",
+          "type": "string",
+          "enum": [
+            "base_image"
+          ]
+        },
+        {
+          "description": "Docker payload. `digest` is the sha256 of its bytes, and [`IMAGES_DIR`]`/docker-payload-<digest>.erofs` is its name on import.",
+          "type": "string",
+          "enum": [
+            "docker_payload"
+          ]
+        }
+      ]
+    },
+    "BundleManifest": {
+      "description": "k7d manifest JSON: the OCI config blob.",
+      "type": "object",
+      "required": [
+        "backend",
+        "chunk_size",
+        "cpu_profile",
+        "files",
+        "hmac_annotation",
+        "media_type_config",
+        "media_type_raw",
+        "media_type_zstd",
+        "record",
+        "schema_version",
+        "snapshot_id",
+        "zstd_level"
+      ],
+      "properties": {
+        "backend": {
+          "description": "Engine that wrote the snapshot. Import refuses the other one.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Backend"
+            }
+          ]
+        },
+        "chunk_size": {
+          "description": "Fixed-offset chunk size, 4 MiB to 16 MiB.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "cpu_profile": {
+          "description": "Host profile at export.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/CpuProfile"
+            }
+          ]
+        },
+        "files": {
+          "description": "Payload files, snapshot files first, then kernel, initrd, images.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/BundleFile"
+          }
+        },
+        "hmac_annotation": {
+          "description": "Annotation on the OCI manifest that carries the HMAC.",
+          "type": "string"
+        },
+        "media_type_config": {
+          "description": "`mediaType` of this config blob in the OCI manifest.",
+          "type": "string"
+        },
+        "media_type_raw": {
+          "description": "`mediaType` of a raw chunk.",
+          "type": "string"
+        },
+        "media_type_zstd": {
+          "description": "`mediaType` of a zstd chunk.",
+          "type": "string"
+        },
+        "record": {
+          "description": "The Part A record, registered again on import under the same id.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/SnapshotRecord"
+            }
+          ]
+        },
+        "schema_version": {
+          "description": "[`SCHEMA_VERSION`].",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "snapshot_id": {
+          "description": "Part A snapshot id (`snap-` + hex).",
+          "type": "string"
+        },
+        "zstd_level": {
+          "description": "zstd level used for chunks that shrank. A chunk that did not shrink is raw; this level was still the one passed to zstd.",
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "Capabilities": {
+      "description": "The capability bits of one backend.\n\nJSON names match k7 v1 one-to-one. Cross-node fork, replicate, and migrate stay false. Snapshot export is true: a snapshot can be copied without a dense dump, then restored and forked on the target. Egress policy is CIDR, not FQDN.",
+      "type": "object",
+      "required": [
+        "clock-warp",
+        "dilation",
+        "dilation_kvm_patch",
+        "docker",
+        "egress-fqdn",
+        "fork-cross-node",
+        "fork-live",
+        "fork-snapshot",
+        "group-fork",
+        "guest_debug",
+        "ksm",
+        "migrate",
+        "pause",
+        "pci",
+        "replicate",
+        "rollback",
+        "share-memory",
+        "snapshot",
+        "snapshot-export",
+        "virtio_fs",
+        "vm-isolation"
+      ],
+      "properties": {
+        "clock-warp": {
+          "description": "`warp_clock`. Both backends implement it. Firecracker still needs the carried KVM patch; [`Self::dilation_kvm_patch`] says whether this host has it.",
+          "type": "boolean"
+        },
+        "dilation": {
+          "description": "The backend has a dilation path.",
+          "type": "boolean"
+        },
+        "dilation_kvm_patch": {
+          "description": "This host's KVM accepts the carried dilation ioctl.",
+          "type": "boolean"
+        },
+        "docker": {
+          "description": "`VmConfig.docker` on both backends.",
+          "type": "boolean"
+        },
+        "egress-fqdn": {
+          "description": "Egress allow-list by DNS name. This daemon's policy is CIDR.",
+          "type": "boolean"
+        },
+        "fork-cross-node": {
+          "description": "A fork whose source is on another node. Not in this tree.",
+          "type": "boolean"
+        },
+        "fork-live": {
+          "description": "`fork_vm` of a running VM.",
+          "type": "boolean"
+        },
+        "fork-snapshot": {
+          "description": "`fork_vm` with `snapshot_id` (`fork_from_snapshot`).",
+          "type": "boolean"
+        },
+        "group-fork": {
+          "description": "`tree_fork` / `tree_fork_batch`: one cut for every member.",
+          "type": "boolean"
+        },
+        "guest_debug": {
+          "description": "Breakpoint guest debug. False until that work is in this daemon.",
+          "type": "boolean"
+        },
+        "ksm": {
+          "description": "Guest RAM can be marked `MADV_MERGEABLE` in this process. Firecracker memory lives in the jailed VMM and cannot.",
+          "type": "boolean"
+        },
+        "migrate": {
+          "description": "Move a sandbox to another node. Not in this tree.",
+          "type": "boolean"
+        },
+        "pause": {
+          "description": "`pause_vm` / `sandbox_pause`.",
+          "type": "boolean"
+        },
+        "pci": {
+          "description": "virtio-pci.",
+          "type": "boolean"
+        },
+        "replicate": {
+          "description": "Replica of a sandbox onto another node. Not in this tree.",
+          "type": "boolean"
+        },
+        "rollback": {
+          "description": "`sandbox_rollback`.",
+          "type": "boolean"
+        },
+        "share-memory": {
+          "description": "Forks share one host page cache without an extra flag. Native maps one keyframe. Firecracker shares only when a tree sets `fc_shared_load_mem`, so this bit is false there.",
+          "type": "boolean"
+        },
+        "snapshot": {
+          "description": "`sandbox_snapshot`.",
+          "type": "boolean"
+        },
+        "snapshot-export": {
+          "description": "Copy a snapshot without a dense dump, then restore and fork it on the target.",
+          "type": "boolean"
+        },
+        "virtio_fs": {
+          "description": "virtio-fs. Firecracker has no vhost-user-fs device.",
+          "type": "boolean"
+        },
+        "vm-isolation": {
+          "description": "The VMM is jailed out of the host's trust domain. Firecracker runs under the stock jailer. Native is one process with the daemon.",
+          "type": "boolean"
+        }
+      }
+    },
+    "ChunkRecord": {
+      "description": "One fixed-offset piece of a [`BundleFile`].\n\nA hole is `{offset, len, hole: true}` and has no digest, because those bytes are not stored.",
+      "type": "object",
+      "required": [
+        "hole",
+        "len",
+        "offset"
+      ],
+      "properties": {
+        "hole": {
+          "description": "All-zero, or a sparse hole. Never uploaded.",
+          "type": "boolean"
+        },
+        "len": {
+          "description": "Length. The last chunk of a file may be shorter than the bundle's chunk size.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "offset": {
+          "description": "Byte offset in the file.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "uncompressed_sha256": {
+          "description": "Hex sha256 of the uncompressed bytes. Absent when `hole` is set.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "CidrPort": {
+      "description": "One whitelist entry: an IPv4 CIDR and a destination port, matched for both TCP and UDP (`RoCEv2` is UDP/4791 — name it explicitly if an ML lab needs RDMA to leave the tree).",
+      "type": "object",
+      "required": [
+        "cidr",
+        "port"
+      ],
+      "properties": {
+        "cidr": {
+          "description": "Destination IPv4 CIDR, e.g. `\"140.82.112.0/20\"` or a single address `\"10.200.0.1/32\"`.",
+          "type": "string"
+        },
+        "port": {
+          "description": "Destination port (tcp and udp).",
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0.0
+        }
+      }
+    },
+    "CpuMember": {
+      "description": "One native member's CPU sample, as reported by `tree_nodes`.",
+      "type": "object",
+      "required": [
+        "member",
+        "vcpus"
+      ],
+      "properties": {
+        "cpu_percent": {
+          "description": "0..=100. `None` until a second sample 200 ms later.",
+          "default": null,
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "member": {
+          "description": "Member index, 0 for a single-VM node.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "vcpus": {
+          "description": "vCPUs the VM was built with. The percent is of this count.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "CpuProfile": {
+      "description": "Host CPU profile recorded in a bundle and in [`CPU_PROFILE_PATH`].\n\nCompares `vendor` and `cpuid_hash` for exact equality. AMD and Intel never match. The other fields are part of the profile the error prints; they are not a second, quieter match rule.",
+      "type": "object",
+      "required": [
+        "cpuid_hash",
+        "family",
+        "kvm_capabilities",
+        "model",
+        "stepping",
+        "vendor",
+        "virt"
+      ],
+      "properties": {
+        "cpuid_hash": {
+          "description": "Hex sha256 of the guest-visible CPUID leaves and the XSAVE mask, after host APIC ids are cleared: leaf 1 `ebx` bits 31:24, leaf `0xB` and `0x1F` `edx`, and leaf `0x8000001E` `eax` and `ebx`. The preimage is not named by the spec; `k7d-bundle` documents the bytes it hashes.",
+          "type": "string"
+        },
+        "family": {
+          "description": "Display family.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "kvm_capabilities": {
+          "description": "KVM capabilities this host reported, ascending.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          }
+        },
+        "model": {
+          "description": "Display model.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "stepping": {
+          "description": "Stepping.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "vendor": {
+          "description": "CPUID vendor string (`GenuineIntel`, `AuthenticAMD`, …).",
+          "type": "string"
+        },
+        "virt": {
+          "description": "`metal` or `nested`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Virt"
+            }
+          ]
+        }
+      }
+    },
+    "DilationPolicyMode": {
+      "description": "Which way a tree's dilation loop may move the factor.\n\nSet on `tree_create` / `tree_create_cluster` / `tree_adopt_cluster`. A fork copies the source node's mode unless the fork request sets one. [`Self::Fixed`] is the default and starts no loop, so a tree that omits the field keeps today's create-time factor.",
+      "oneOf": [
+        {
+          "description": "Do not sample and do not call `SetDilation`.",
+          "type": "string",
+          "enum": [
+            "fixed"
+          ]
+        },
+        {
+          "description": "`DilationPolicy`: drop when saturated, never raise.",
+          "type": "string",
+          "enum": [
+            "down"
+          ]
+        },
+        {
+          "description": "`TrackingPolicy`: drop when saturated, raise when quiet.",
+          "type": "string",
+          "enum": [
+            "track"
+          ]
+        }
+      ]
+    },
+    "EgressMode": {
+      "description": "Egress posture of one tree. `Open` is the default: the `RuntimeClass` product and every legacy test run unchanged.",
+      "oneOf": [
+        {
+          "description": "Today's behaviour — WAN + CNI egress allowed.",
+          "type": "string",
+          "enum": [
+            "open"
+          ]
+        },
+        {
+          "description": "No WAN egress; CNI/pod-net (intra-node) still forwarded.",
+          "type": "string",
+          "enum": [
+            "deny"
+          ]
+        },
+        {
+          "description": "Only [`EgressPolicy::allow`] CIDR:port pairs (and [`EgressPolicy::allow_dns`]) leave the tree.",
+          "type": "string",
+          "enum": [
+            "whitelist"
+          ]
+        }
+      ]
+    },
+    "EgressPolicy": {
+      "description": "Per-tree egress policy, threaded from the tree control op (`tree_create_cluster` / `tree_adopt_cluster`; forks inherit their source's policy) into `TreeNetJail::install`.",
+      "type": "object",
+      "properties": {
+        "allow": {
+          "description": "Whitelist-only: destination CIDR:port pairs allowed out.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/CidrPort"
+          }
+        },
+        "allow_dns": {
+          "description": "Whitelist-only: resolver allowed on udp/tcp 53.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "ipv4"
+        },
+        "mode": {
+          "description": "The posture. Default [`EgressMode::Open`].",
+          "default": "open",
+          "allOf": [
+            {
+              "$ref": "#/definitions/EgressMode"
+            }
+          ]
+        }
+      }
+    },
+    "JailInfo": {
+      "description": "Where a Firecracker VM's VMM process lives.",
+      "type": "object",
+      "required": [
+        "chroot",
+        "pid",
+        "uid"
+      ],
+      "properties": {
+        "chroot": {
+          "description": "Host path of the directory it sees as `/`.",
+          "type": "string"
+        },
+        "pid": {
+          "description": "Host pid (pid 1 of its own pid namespace).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "uid": {
+          "description": "Unprivileged uid == gid the jailer dropped it to.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "KsmMember": {
+      "description": "KSM counters for one live member, as reported by `tree_nodes`.",
+      "type": "object",
+      "required": [
+        "ksm_merging_pages",
+        "ksm_stat"
+      ],
+      "properties": {
+        "ksm_merging_pages": {
+          "description": "Pages of this member's guest VMA that are KSM pages (smaps `Ksm`/`KSM` kibibytes ÷ 4). Zero when the VMA was not marked mergeable, or `ksmd` has not merged it yet.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "ksm_stat": {
+          "description": "The owning process's `ksm_stat`. Same value on every member.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/KsmProcStat"
+            }
+          ]
+        }
+      }
+    },
+    "KsmProcStat": {
+      "description": "Process-wide counters from `/proc/<pid>/ksm_stat`.\n\nEvery VM in the process shares these numbers. Per-VM merged pages are [`KsmMember::ksm_merging_pages`].",
+      "type": "object",
+      "required": [
+        "ksm_merging_pages",
+        "ksm_process_profit",
+        "ksm_rmap_items"
+      ],
+      "properties": {
+        "ksm_merge_any": {
+          "description": "`yes` / `no` from `ksm_merge_any`, empty when the kernel omits it. k7d never sets `PR_SET_MEMORY_MERGE`, so this stays `no`.",
+          "default": "",
+          "type": "string"
+        },
+        "ksm_merging_pages": {
+          "description": "`ksm_merging_pages` for the whole process, not one VM.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "ksm_process_profit": {
+          "description": "`ksm_process_profit` (bytes). Signed: a process can be negative while merges are in flight.",
+          "type": "integer",
+          "format": "int64"
+        },
+        "ksm_rmap_items": {
+          "description": "`ksm_rmap_items`.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "NodeInfo": {
+      "description": "Orchestrator-side metadata about a tree node, as persisted in `tree.json` and returned over the control socket.\n\nThis is the `String`-keyed twin of the pure `tree_model::NodeInfo`: the orchestrator maintains a `String → u64` id map and derives the pure model from these records at every eviction decision point. The `kind` and `vm_count` fields were added later — older `tree.json` files (no `kind`/`vm_count`) load as a single-VM payload via `serde(default)`.",
+      "type": "object",
+      "required": [
+        "children",
+        "created_at_unix",
+        "dirty_page_count",
+        "has_base_snapshot",
+        "id",
+        "label",
+        "last_active_at_unix",
+        "protected",
+        "state"
+      ],
+      "properties": {
+        "auto_suspended": {
+          "description": "While **Suspended**: the tree suspended it under its own RAM budget rather than because a caller asked. Its at-rest gap was never part of the episode, so the fork that brings it back resumes it `crate::fork::ClockMode::Frozen`; an explicit suspend comes back on the wall clock.",
+          "default": false,
+          "type": "boolean"
+        },
+        "base_disk_bytes": {
+          "description": "Physical bytes this node's `memory.bin` cost the filesystem.\n\nAn incremental keyframe is a reflink clone of its ancestor plus the dirty pages, so its *logical* length is the full guest-physical span while it physically adds only the dirt. `st_blocks` does not help — XFS counts a shared extent in every file that references it — so the daemon records the true cost at write time and the tree's usage sum reads that. `None` is a legacy `tree.json` with no record; those fall back to the file's logical length, which is what they cost.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "base_identity": {
+          "description": "Generation of this node's current `memory.bin`, minted afresh every time a keyframe is written here. A `delta.pack` records the generation it was diffed against. `resume` opens that generation's file, which may be an older one still on disk after a refresh (CHALLENGES #144). 0 means \"unknown\": legacy `tree.json` files and v1 packs.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "created_at_unix": {
+          "description": "Wall-clock creation time (`UNIX_EPOCH` offset, seconds).",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "dirty_page_count": {
+          "description": "Number of dirty pages this node's delta captures (0 for root/checkpoints). For a cluster payload this is the Σ over members.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "has_base_snapshot": {
+          "description": "Whether this node **owns** a `memory.bin` (checkpoint). Distinct from `Vm::fork_source_base_path`: an in-tree child can `fork_warm` against an ancestor file without owning a keyframe. For a cluster payload, every member's `members/{i}/memory.bin` exists if and only if `has_base_snapshot` is true.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "Filesystem-safe identifier.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Payload kind (Vm or Cluster). Defaults to Vm so legacy `tree.json` files load unchanged.",
+          "default": "vm",
+          "allOf": [
+            {
+              "$ref": "#/definitions/PayloadKind"
+            }
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "last_active_at_unix": {
+          "description": "Wall-clock time of most recent activity (`UNIX_EPOCH` offset, seconds).",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parked_disk_dirs": {
+          "description": "While this node is **Suspended**: the `.k7d-blk-fork-*` directories holding the reflinked RW disk images its member VM(s) were running on (one entry per member that had one). Suspend takes them out of the `Vm` before Drop — they ARE the node's disk state; resume reflinks fresh copies from them and then removes them; prune of a suspended node removes them (CHALLENGES.md #130); eviction does too (bug-candidates #52). Empty for live, Evicted, and legacy files.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "protected": {
+          "description": "Whether this node is excluded from auto-eviction.",
+          "type": "boolean"
+        },
+        "retained_keyframes": {
+          "description": "Older keyframe generations still on disk. The current generation is [`Self::base_identity`] / [`Self::base_disk_bytes`]. A refresh writes a new file and parks the previous generation here until nothing — a live `cow_base`, a live mapping path, or a suspended `delta.pack` — still names it.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RetainedKeyframe"
+          }
+        },
+        "state": {
+          "$ref": "#/definitions/NodeState"
+        },
+        "vm_count": {
+          "description": "Number of *underlying* VMs this payload represents. 1 for a single-VM payload; N for a cluster of N members. Defaults to 1 so legacy `tree.json` files load unchanged.",
+          "default": 1,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "NodeState": {
+      "description": "Lifecycle state of a node.",
+      "oneOf": [
+        {
+          "description": "VM is resident in RAM (running or paused-but-alive).",
+          "type": "string",
+          "enum": [
+            "live"
+          ]
+        },
+        {
+          "description": "VM state is on disk (`delta.pack` + `cpu.json`); RAM is freed.",
+          "type": "string",
+          "enum": [
+            "suspended"
+          ]
+        },
+        {
+          "description": "All resources deleted; only metadata remains in `tree.json`.",
+          "type": "string",
+          "enum": [
+            "evicted"
+          ]
+        }
+      ]
+    },
+    "PayloadKind": {
+      "description": "What lives at a snapshot-tree node: a single VM, or a whole cluster of warm-forkable VMs sharing a per-cluster bridge.\n\nDefaults to [`PayloadKind::Vm`] so `tree.json` files written by earlier k7d still load — the absent `kind` field deserialises to `Vm` and the rest of the on-disk layout is unchanged for VM payloads.",
+      "oneOf": [
+        {
+          "description": "Single-VM payload — today's `Vm`-backed tree (back-compat default).",
+          "type": "string",
+          "enum": [
+            "vm"
+          ]
+        },
+        {
+          "description": "Cluster payload — `N` VMs sharing a per-cluster `ClusterNetwork` (`ClusterPayload`).",
+          "type": "string",
+          "enum": [
+            "cluster"
+          ]
+        }
+      ]
+    },
+    "RetainedKeyframe": {
+      "description": "One retired keyframe generation and the bytes it added on disk.\n\n`st_blocks` cannot answer this: a reflinked `memory.bin` shares extents with its ancestor, and XFS counts those extents in every file (CHALLENGES #152). The writer records the cost.",
+      "type": "object",
+      "required": [
+        "disk_bytes",
+        "identity"
+      ],
+      "properties": {
+        "disk_bytes": {
+          "description": "Physical bytes this generation added. Not its logical length.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "identity": {
+          "description": "Generation number, the same value a `delta.pack` header stores.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "SandboxRunState": {
+      "description": "Whether a sandbox's vCPUs are executing guest code.",
+      "oneOf": [
+        {
+          "description": "vCPUs are in guest code. Not paused.",
+          "type": "string",
+          "enum": [
+            "running"
+          ]
+        },
+        {
+          "description": "vCPUs are parked (`sandbox_pause` or `pause_vm`).",
+          "type": "string",
+          "enum": [
+            "paused"
+          ]
+        }
+      ]
+    },
+    "SandboxUsageInfo": {
+      "description": "One sandbox's resident memory, CPU time, and run state.\n\n`private_memory_bytes` is resident guest RAM that is not shared with a keyframe file. A cold boot is entirely private: its memfd is `MAP_SHARED`, and that sharing is not a keyframe. `shared_memory_bytes` is resident guest RAM still shared with a keyframe file. KSM pages are private here. They are shared with other processes, not with the keyframe.",
+      "type": "object",
+      "required": [
+        "cpu_time_ns",
+        "private_memory_bytes",
+        "sandbox_id",
+        "shared_memory_bytes",
+        "state",
+        "vm_id"
+      ],
+      "properties": {
+        "cpu_time_ns": {
+          "description": "Cumulative vCPU utime+stime, in nanoseconds.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "pod_uid": {
+          "description": "Pod UID, when the sandbox was created with one.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "private_memory_bytes": {
+          "description": "Resident guest RAM not shared with a keyframe, in bytes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "sandbox_id": {
+          "description": "CRI sandbox id.",
+          "type": "string"
+        },
+        "shared_memory_bytes": {
+          "description": "Resident guest RAM still shared with a keyframe, in bytes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "state": {
+          "description": "`running` or `paused`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/SandboxRunState"
+            }
+          ]
+        },
+        "vm_id": {
+          "description": "Daemon VM id.",
+          "type": "string"
+        }
+      }
+    },
+    "SnapshotDisk": {
+      "description": "One writable disk captured with the snapshot.",
+      "type": "object",
+      "required": [
+        "index",
+        "live_path"
+      ],
+      "properties": {
+        "file": {
+          "description": "Clone file name under the snapshot's `disks/` directory. Empty on Firecracker, whose export keeps its own `disk-*` files beside `fc.json`.",
+          "default": "",
+          "type": "string"
+        },
+        "index": {
+          "description": "Device index (`/dev/vd{a+index}` on the native backend).",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "live_path": {
+          "description": "Host path the live VM served the device from.",
+          "type": "string"
+        }
+      }
+    },
+    "SnapshotNet": {
+      "description": "Network identity a fork from this snapshot must reproduce: the guest kept this slot's IP and MAC in memory.",
+      "type": "object",
+      "required": [
+        "egress",
+        "in_pod",
+        "vm_index"
+      ],
+      "properties": {
+        "egress": {
+          "description": "The bridge's egress posture, inherited by every fork.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/EgressPolicy"
+            }
+          ]
+        },
+        "in_pod": {
+          "description": "Whether the TAP sat in the pod's CNI netns.",
+          "type": "boolean"
+        },
+        "vm_index": {
+          "description": "`vm_index` on the sandbox's bridge.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "SnapshotRecord": {
+      "description": "On-disk record of one named snapshot.",
+      "type": "object",
+      "required": [
+        "bytes_disk",
+        "bytes_mem",
+        "created_at_unix",
+        "incremental",
+        "keyframe_uuid",
+        "memory_mb",
+        "name",
+        "sandbox_id",
+        "snapshot_id",
+        "vcpus",
+        "vm_id"
+      ],
+      "properties": {
+        "backend": {
+          "description": "VMM engine; a snapshot loads only on the engine that wrote it.\n\nOmitted means native. A 0.11.0 record that leaves the field out, and any record written before the field existed, stays native.",
+          "default": "native",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Backend"
+            }
+          ]
+        },
+        "bytes_disk": {
+          "description": "Allocated bytes of the writable-disk clones.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "bytes_mem": {
+          "description": "Allocated bytes of the memory keyframe and state files.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "content_digest": {
+          "description": "Content digest of the keyframe files (everything in the snapshot directory except this record). Current writers store `sha256-v2:` plus 64 hex digits. rc1 and rc2 stored `sha256:` over those files; that prefix is a different format and is not compared with `sha256-v2:`. Empty on a record written before the field existed.",
+          "default": "",
+          "type": "string"
+        },
+        "cpu_period": {
+          "description": "CFS period (µs) paired with `cpu_quota`.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "cpu_quota": {
+          "description": "Host CFS quota (µs) the sandbox ran under.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "created_at_unix": {
+          "description": "Unix seconds at capture.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "disks": {
+          "description": "Writable disks captured.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SnapshotDisk"
+          }
+        },
+        "incremental": {
+          "description": "Whether the keyframe was written as a dirty delta onto the previous one.",
+          "type": "boolean"
+        },
+        "keyframe_uuid": {
+          "description": "Identity of the memory keyframe, a random UUID.",
+          "type": "string"
+        },
+        "labels": {
+          "description": "Caller labels, returned as given.",
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "memory_mb": {
+          "description": "Guest RAM in MiB.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "name": {
+          "description": "Caller-chosen name, unique per sandbox.",
+          "type": "string"
+        },
+        "net": {
+          "description": "Network slot, when the sandbox was networked.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SnapshotNet"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pod_namespace": {
+          "description": "Kubernetes namespace of that pod, when the creator knew it. Kept on the record so a list still attributes a snapshot after the sandbox is gone.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pod_uid": {
+          "description": "Kubernetes pod UID of that sandbox, when known.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sandbox_id": {
+          "description": "CRI sandbox the snapshot was taken of.",
+          "type": "string"
+        },
+        "snapshot_id": {
+          "description": "Daemon-minted identity (`snap-` + 16 hex digits).",
+          "type": "string"
+        },
+        "vcpus": {
+          "description": "Guest vCPU count.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "vm_id": {
+          "description": "Daemon VM id at snapshot time.",
+          "type": "string"
+        }
+      }
+    },
+    "TreeBudget": {
+      "description": "Resource budget for a snapshot tree.",
+      "type": "object",
+      "required": [
+        "max_chain_depth",
+        "max_disk_bytes",
+        "max_live_ram_bytes",
+        "max_live_vms"
+      ],
+      "properties": {
+        "max_chain_depth": {
+          "description": "Max *restore-chain* depth (non-checkpoint hops to the nearest `has_base_snapshot` ancestor) before consolidation. Recommended: 1. Not tree-graph / search depth — a graph of root→child→grandchild is legal while this stays 1. The quantity capped is `restore_chain_depth`; the orchestrators enforce it on `resume`.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "max_disk_bytes": {
+          "description": "Max disk usage for `base.mem` + `delta.pack` across all nodes, in bytes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "max_live_ram_bytes": {
+          "description": "Max non-reclaimable RAM across live VMs, in bytes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "max_live_vms": {
+          "description": "Max concurrent live VMs.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        }
+      }
+    },
+    "TreeForkedBranch": {
+      "description": "One branch produced by [`Request::TreeForkBatch`].",
+      "type": "object",
+      "required": [
+        "guest_cids",
+        "node_id"
+      ],
+      "properties": {
+        "agent_endpoints": {
+          "description": "How to reach each member's agent, in the same order. The only handle on a Firecracker member, whose `guest_cids` entry is absent.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AgentEndpoint"
+          }
+        },
+        "dilation": {
+          "description": "Child dilation factor after the fork.",
+          "default": 1,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "fork_memory_full_copy": {
+          "description": "Per-member `CoW` vs full-copy flag (see [`Response::TreeForked`]).",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "boolean"
+          }
+        },
+        "guest_cids": {
+          "description": "Guest vsock CIDs of the new branch's members.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0.0
+          }
+        },
+        "latency_ns": {
+          "description": "Wall time of the whole batch (same value on every branch). Per-branch work is not timed separately — the batch is one dirty-bitmap capture.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "node_id": {
+          "description": "The new branch's node id.",
+          "type": "string"
+        },
+        "pause_skew_ns": {
+          "description": "Firecracker cluster-fork pause skew for this batch, when measured.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "TreeSummary": {
+      "description": "Summary of one tree in a `tree_list` response.",
+      "type": "object",
+      "required": [
+        "kind",
+        "nodes",
+        "tree_id"
+      ],
+      "properties": {
+        "budget": {
+          "description": "Resource budget.",
+          "default": {
+            "max_chain_depth": 1,
+            "max_disk_bytes": 34359738368,
+            "max_live_ram_bytes": 8589934592,
+            "max_live_vms": 8
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/TreeBudget"
+            }
+          ]
+        },
+        "kind": {
+          "description": "`\"vm\"` or `\"cluster\"`.",
+          "type": "string"
+        },
+        "nodes": {
+          "description": "Total node count (live + suspended + evicted).",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "tree_id": {
+          "description": "Tree identifier.",
+          "type": "string"
+        },
+        "usage": {
+          "description": "Current resource usage.",
+          "default": {
+            "disk_bytes": 0,
+            "live_node_count": 0,
+            "live_ram_bytes": 0,
+            "live_vm_count": 0,
+            "total_nodes": 0
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/TreeUsageInfo"
+            }
+          ]
+        }
+      }
+    },
+    "TreeUsageInfo": {
+      "description": "Control-plane (JSON) view of the pure model's `TreeUsage`.\n\nLives here so `tree_model.rs` (the Lean/Aeneas surface) stays untouched — that type has no serde derives.",
+      "type": "object",
+      "required": [
+        "disk_bytes",
+        "live_node_count",
+        "live_ram_bytes",
+        "live_vm_count",
+        "total_nodes"
+      ],
+      "properties": {
+        "disk_bytes": {
+          "description": "On-disk `memory.bin` + `delta.pack` footprint, in bytes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "live_node_count": {
+          "description": "Count of tree nodes currently in `Live` state.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "live_ram_bytes": {
+          "description": "Estimated non-reclaimable RAM used by live VMs, in bytes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "live_vm_count": {
+          "description": "Σ of `vm_count` over all Live nodes.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "total_nodes": {
+          "description": "Live + suspended + evicted node count.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        }
+      }
+    },
+    "TreeWatchSnapshot": {
+      "description": "Current state of one tree, sent as the `tree_watch` snapshot.",
+      "type": "object",
+      "required": [
+        "budget",
+        "kind",
+        "nodes",
+        "tree_id",
+        "usage"
+      ],
+      "properties": {
+        "budget": {
+          "description": "Resource budget.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/TreeBudget"
+            }
+          ]
+        },
+        "kind": {
+          "description": "`\"vm\"` or `\"cluster\"`.",
+          "type": "string"
+        },
+        "live_guest_cids": {
+          "description": "Live vsock CIDs keyed by node id. Empty vec = no live payload. Not persisted in `tree.json`.",
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          }
+        },
+        "nodes": {
+          "description": "Every node's metadata (same as `tree_nodes`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/NodeInfo"
+          }
+        },
+        "pause_skew_ns": {
+          "description": "Last Firecracker cluster-fork pause skew on this tree, if any.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "tree_id": {
+          "description": "Tree identifier.",
+          "type": "string"
+        },
+        "usage": {
+          "description": "Current resource usage.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/TreeUsageInfo"
+            }
+          ]
+        }
+      }
+    },
+    "Virt": {
+      "description": "`virt` in a [`CpuProfile`]: `metal` or `nested`.",
+      "oneOf": [
+        {
+          "description": "The host is not itself a guest.",
+          "type": "string",
+          "enum": [
+            "metal"
+          ]
+        },
+        {
+          "description": "The host CPUID hypervisor bit is set.",
+          "type": "string",
+          "enum": [
+            "nested"
+          ]
+        }
+      ]
+    },
+    "VmInfo": {
+      "description": "Summary of one VM in a `list_vms` response.",
+      "type": "object",
+      "required": [
+        "guest_cid",
+        "state",
+        "vm_id"
+      ],
+      "properties": {
+        "backend": {
+          "description": "VMM engine this VM runs on. Absent in a reply from a daemon that predates the field: those VMs are native.",
+          "default": "native",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Backend"
+            }
+          ]
+        },
+        "guest_cid": {
+          "description": "Guest vsock CID.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "jail": {
+          "description": "Host pid of the jailed Firecracker process, and the uid and chroot it runs under. `None` for native VMs, whose VMM is the daemon itself. `k7d doctor` prints these — for a jailed VMM they are the only handles an operator has on it.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/JailInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sandbox_id": {
+          "description": "Caller-supplied sandbox identity, if any.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "description": "Lifecycle state (currently always `running` while present).",
+          "type": "string"
+        },
+        "vm_id": {
+          "description": "VM identifier.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

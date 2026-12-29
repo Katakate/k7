@@ -1,0 +1,14 @@
+{
+  "read_only": true,
+  "request": {
+    "op": "dump_serial",
+    "vm_id": "vm-1",
+    "guest_cid": null
+  },
+  "reply": {
+    "status": "serial_dump",
+    "vm_id": "vm-1",
+    "guest_cid": 42,
+    "console": "Linux version\n"
+  }
+}

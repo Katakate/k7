@@ -1,0 +1,14 @@
+{
+  "read_only": true,
+  "request": {
+    "op": "hello",
+    "proto": "k7d-control",
+    "version": 4
+  },
+  "reply": {
+    "status": "hello",
+    "proto": "k7d-control",
+    "version": 4,
+    "daemon_version": "0.10.0"
+  }
+}

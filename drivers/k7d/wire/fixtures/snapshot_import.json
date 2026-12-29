@@ -1,0 +1,11 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "snapshot_import",
+    "dir": "/var/lib/k7d/exports/snap-0123456789abcdef"
+  },
+  "reply": {
+    "status": "snapshot_imported",
+    "snapshot_id": "snap-0123456789abcdef"
+  }
+}

@@ -1,0 +1,227 @@
+syntax = "proto3";
+
+package k7.driver.v1alpha1;
+
+option go_package = "github.com/Katakate/k7/internal/driverapi;driverapi";
+
+import "google/protobuf/timestamp.proto";
+
+// Driver is the node-local runtime driver, version k7.driver.v1alpha1.
+// The node agent speaks this service over a Unix socket.
+// The k7d driver and an in-memory fake implement it.
+service Driver {
+  rpc GetCapabilities(GetCapabilitiesRequest) returns (GetCapabilitiesResponse);
+  rpc Pause(PauseRequest) returns (PauseResponse);
+  rpc Resume(ResumeRequest) returns (ResumeResponse);
+  rpc CreateSnapshot(CreateSnapshotRequest) returns (CreateSnapshotResponse);
+  rpc DeleteSnapshot(DeleteSnapshotRequest) returns (DeleteSnapshotResponse);
+  rpc Rollback(RollbackRequest) returns (RollbackResponse);
+  rpc PrepareFork(PrepareForkRequest) returns (PrepareForkResponse);
+  rpc PostFork(PostForkRequest) returns (PostForkResponse);
+  rpc ReplicaAdd(ReplicaAddRequest) returns (ReplicaAddResponse);
+  rpc ReplicaDelta(ReplicaDeltaRequest) returns (ReplicaDeltaResponse);
+  rpc ReplicaRebase(ReplicaRebaseRequest) returns (ReplicaRebaseResponse);
+  rpc ReplicaRemove(ReplicaRemoveRequest) returns (ReplicaRemoveResponse);
+  rpc ExportBundle(ExportBundleRequest) returns (ExportBundleResponse);
+  rpc ImportBundle(ImportBundleRequest) returns (ImportBundleResponse);
+  rpc ReplicateFork(ReplicateForkRequest) returns (ReplicateForkResponse);
+  rpc Usage(UsageRequest) returns (UsageResponse);
+  rpc PodIdentity(PodIdentityRequest) returns (PodIdentityResponse);
+}
+
+message GetCapabilitiesRequest {}
+
+message RuntimeCapabilities {
+  string runtime_class = 1;
+  repeated string capabilities = 2;
+  string cpu_pool = 3;
+}
+
+message GetCapabilitiesResponse {
+  repeated RuntimeCapabilities runtimes = 1;
+}
+
+message PauseRequest {
+  string pod_uid = 1;
+  // The pod as the Kubernetes API returns it, in JSON. The driver reads its
+  // probes: a paused guest cannot answer them.
+  bytes pod = 2;
+}
+
+message PauseResponse {}
+
+message ResumeRequest {
+  string pod_uid = 1;
+}
+
+message ResumeResponse {}
+
+message CreateSnapshotRequest {
+  string pod_uid = 1;
+}
+
+message CreateSnapshotResponse {
+  string keyframe_id = 1;
+  string content_digest = 2;
+  int64 memory_bytes = 3;
+  int64 disk_bytes = 4;
+  string cpu_pool = 5;
+}
+
+message DeleteSnapshotRequest {
+  string keyframe_id = 1;
+}
+
+message DeleteSnapshotResponse {}
+
+message RollbackRequest {
+  string pod_uid = 1;
+  string keyframe_id = 2;
+}
+
+message RollbackResponse {}
+
+message PostForkFixups {
+  bool reseed_rng = 1;
+  bool regenerate_machine_id = 2;
+  bool regenerate_ssh_host_keys = 3;
+  bool hook = 4;
+}
+
+message PrepareForkRequest {
+  oneof source {
+    string pod_uid = 1;
+    string keyframe_id = 2;
+  }
+  int32 count = 3;
+  // SameNode, AnyWarmNode, or Spread.
+  string placement = 4;
+  PostForkFixups post_fork = 5;
+}
+
+message PodPatch {
+  string name = 1;
+  map<string, string> annotations = 2;
+  string node_name = 3;
+}
+
+message PrepareForkResponse {
+  repeated PodPatch patches = 1;
+  google.protobuf.Timestamp cut_at = 2;
+}
+
+message PostForkRequest {
+  string pod_uid = 1;
+  PostForkFixups fixups = 2;
+}
+
+message PostForkResponse {
+  PostForkFixups applied = 1;
+}
+
+message ReplicaAddRequest {
+  string pod_uid = 1;
+  string staging_dir = 2;
+  string target_node = 3;
+}
+
+message ReplicaAddResponse {
+  string keyframe_id = 1;
+  string content_digest = 2;
+}
+
+message ReplicaDeltaRequest {
+  string pod_uid = 1;
+  string keyframe_id = 2;
+  string staging_dir = 3;
+}
+
+message ReplicaDeltaResponse {
+  int64 delta_bytes = 1;
+  string content_digest = 2;
+}
+
+message ReplicaRebaseRequest {
+  string keyframe_id = 1;
+  string staging_dir = 2;
+}
+
+message ReplicaRebaseResponse {
+  string keyframe_id = 1;
+  string content_digest = 2;
+}
+
+message ReplicaRemoveRequest {
+  string keyframe_id = 1;
+  string node = 2;
+}
+
+message ReplicaRemoveResponse {}
+
+message ExportBundleRequest {
+  string keyframe_id = 1;
+  string staging_dir = 2;
+}
+
+message ExportBundleResponse {
+  string content_digest = 1;
+  int64 bytes = 2;
+}
+
+message ImportBundleRequest {
+  string staging_dir = 1;
+  string content_digest = 2;
+}
+
+message ImportBundleResponse {
+  string keyframe_id = 1;
+  string cpu_pool = 2;
+}
+
+message ReplicateForkRequest {
+  string keyframe_id = 1;
+  string sandbox_id = 2;
+  string pod_uid = 3;
+  string pod_namespace = 4;
+  string pod_netns = 5;
+}
+
+message ReplicateForkResponse {
+  string vm_id = 1;
+}
+
+message PodIdentityRequest {
+  string pod_uid = 1;
+}
+
+// CRI sandbox id and absolute pod netns for a running sandbox. Missing
+// identity is an error. The driver does not invent either value.
+message PodIdentityResponse {
+  string sandbox_id = 1;
+  string pod_netns = 2;
+}
+
+message UsageRequest {
+  string pod_uid = 1;
+}
+
+// Counters since the previous Usage call for this pod. The fake driver
+// accrues one unit per mutating RPC, plus whole seconds since the
+// previous call, so a test can observe the window.
+//
+// disk_status is "measured" or "disk_unavailable".
+// egress_status is "measured" or "egress_unavailable".
+// Empty is a driver error. "measured" with a zero counter is a real zero.
+// "disk_unavailable" and "egress_unavailable" must carry a zero counter.
+message UsageResponse {
+  int64 sandbox_seconds = 1;
+  int64 sandbox_vcpu_seconds = 2;
+  int64 sandbox_memory_gib_seconds = 3;
+  int64 sandbox_disk_gib_seconds = 4;
+  int64 snapshot_gib_seconds = 5;
+  int64 sandbox_egress_bytes = 6;
+  int64 replica_gib_seconds = 7;
+  string state = 8;
+  string disk_status = 9;
+  string egress_status = 10;
+}

@@ -1,2 +1,0 @@
-- `k7` is the Debian package containing the CLI (and embedded installer playbook), used on Linux nodes: `apt install k7`.
-- `k7-sdk` is the PyPI package (`import k7_sdk`) for the HTTP API client from your laptop or apps. The legacy `katakate` name is a one-release deprecation shim.

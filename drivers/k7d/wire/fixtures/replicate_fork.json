@@ -1,0 +1,19 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "replicate_fork",
+    "snapshot_ids": [
+      "snap-aa"
+    ],
+    "sandbox_id": "sandbox-1",
+    "pod_uid": "pod-uid-1",
+    "pod_namespace": "labs",
+    "pod_netns": "/var/run/netns/fork-1"
+  },
+  "reply": {
+    "status": "replicate_forked",
+    "vm_ids": [
+      "vm-1"
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "tree_prune",
+    "tree_id": "tree-1",
+    "node_id": "child"
+  },
+  "reply": {
+    "status": "ok"
+  }
+}

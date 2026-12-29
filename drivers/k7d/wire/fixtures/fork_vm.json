@@ -1,0 +1,25 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "fork_vm",
+    "vm_id": "vm-1",
+    "snapshot_id": null,
+    "sandbox_id": "sandbox-1",
+    "pod_uid": "pod-uid-1",
+    "pod_namespace": "labs",
+    "pod_netns": "/var/run/netns/fork-1",
+    "dilation": 1
+  },
+  "reply": {
+    "status": "vm_forked",
+    "vm_id": "vm-2",
+    "guest_cid": 43,
+    "source_guest_cid": 42,
+    "dilation": 1,
+    "agent_endpoint": {
+      "vsock": {
+        "cid": 43
+      }
+    }
+  }
+}

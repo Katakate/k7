@@ -1,0 +1,89 @@
+# Set false to render nothing. A parent chart can skip this one with
+# `condition: k7d.enabled`.
+enabled: true
+
+# Group that owns /run/k7d/k7d.sock. There is no default gid: a
+# hard-coded one clashes with a host that already has group k7d.
+# If group k7d already exists, the installer adopts that gid.
+# socketGroup.gid is used only to create the group, with
+# `groupadd -g <gid> k7d`, when the name is absent. Without it the node
+# picks a free system gid. The socket is
+# mode 0660 and group k7d.
+socketGroup: {}
+
+# Nodes that should become k7d nodes. The default is every Linux x86-64 node
+# whose taints are tolerated below. A node without /dev/kvm or systemd is
+# left as it is and does not get the ready label.
+# Use nodeSelector or affinity to choose nodes by label, for example
+#   nodeSelector: {example.com/sandboxes: "true"}
+nodeSelector:
+  kubernetes.io/os: linux
+  kubernetes.io/arch: amd64
+affinity: {}
+
+# Taints the installer and the sandboxes tolerate. Empty leaves tainted
+# nodes, such as a dedicated control plane, alone.
+tolerations: []
+
+# Install python3, curl, xfsprogs and erofs-utils on a node that lacks them,
+# with apt-get, dnf or zypper. false skips such a node instead.
+installPackages: true
+
+# Host directories to create for a consumer of k7d: path, uid, gid, mode.
+hostDirs: []
+
+image:
+  repository: docker.io/library/ubuntu
+  tag: "24.04"
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# Pinned public release. The tarball carries the daemon, the shim, and
+# the guest images (vmlinux and initramfs.cpio.gz). sha256 is required.
+release:
+  version: "0.12.0"
+  url: "https://github.com/Katakate/k7d/releases/download/v0.12.0/k7d-v0.12.0-x86_64-linux.tar.gz"
+  sha256: "ab122f9d1e05b55bfc9a0d75d4f633dbd0ee4c53dd0ddcfe275390dcdeb32c62"
+
+# Guest kernel and initramfs. Leave the URLs empty to install the
+# copies inside the release tarball. A set URL replaces that one file
+# and requires its sha256. An empty sha256 with a set URL fails.
+guestImages:
+  kernel:
+    url: ""
+    sha256: ""
+  initrd:
+    url: ""
+    sha256: ""
+
+# auto: k3s containerd template, else CRI-O, else containerd.
+# Set k3s, crio, or containerd to skip detection.
+cri: auto
+
+# RuntimeClasses. k7-fc overhead is the measured PodOverhead
+# (OVERHEAD.md): 32Mi memory, 50m CPU. Native k7 has none.
+# Pods schedule only onto nodes the installer has labelled ready.
+# create: false skips both classes. An existing class that this
+# release does not own is left in place either way.
+runtimeClass:
+  create: true
+  nodeSelector:
+    katakate.org/k7d-ready: "true"
+  k7:
+    handler: k7
+  k7fc:
+    handler: k7-fc
+    overhead:
+      cpu: 50m
+      memory: 32Mi
+
+readyLabel:
+  key: katakate.org/k7d-ready
+  value: "true"
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi

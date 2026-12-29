@@ -1,0 +1,13 @@
+{
+  "read_only": true,
+  "request": {
+    "op": "pool_status"
+  },
+  "reply": {
+    "status": "pool_status",
+    "size": 2,
+    "idle": 1,
+    "hits": 3,
+    "misses": 1
+  }
+}

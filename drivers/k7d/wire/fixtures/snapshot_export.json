@@ -1,0 +1,90 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "snapshot_export",
+    "snapshot_id": "snap-0123456789abcdef"
+  },
+  "reply": {
+    "status": "snapshot_exported",
+    "snapshot_id": "snap-0123456789abcdef",
+    "manifest": {
+      "schema_version": 1,
+      "snapshot_id": "snap-0123456789abcdef",
+      "chunk_size": 4194304,
+      "cpu_profile": {
+        "vendor": "AuthenticAMD",
+        "family": 25,
+        "model": 97,
+        "stepping": 2,
+        "cpuid_hash": "abababababababababababababababababababababababababababababababab",
+        "kvm_capabilities": [
+          1
+        ],
+        "virt": "metal"
+      },
+      "backend": "native",
+      "record": {
+        "snapshot_id": "snap-0123456789abcdef",
+        "keyframe_uuid": "11111111-2222-3333-4444-555555555555",
+        "content_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "sandbox_id": "sandbox-1",
+        "pod_uid": "pod-uid-1",
+        "pod_namespace": "labs",
+        "vm_id": "vm-1",
+        "name": "before-write",
+        "labels": {
+          "episode": "1"
+        },
+        "backend": "native",
+        "created_at_unix": 1700000000,
+        "bytes_mem": 4096,
+        "bytes_disk": 8192,
+        "incremental": true,
+        "memory_mb": 512,
+        "vcpus": 2,
+        "cpu_quota": 100000,
+        "cpu_period": 100000,
+        "disks": [
+          {
+            "index": 0,
+            "live_path": "/var/lib/k7d/root.img",
+            "file": "disk-0.img"
+          }
+        ],
+        "net": {
+          "vm_index": 0,
+          "in_pod": true,
+          "egress": {
+            "mode": "whitelist",
+            "allow": [
+              {
+                "cidr": "10.200.0.0/24",
+                "port": 443
+              }
+            ],
+            "allow_dns": "10.200.0.1"
+          }
+        }
+      },
+      "files": [
+        {
+          "kind": "snapshot",
+          "path": "memory.bin",
+          "digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "chunks": [
+            {
+              "offset": 0,
+              "len": 4096,
+              "hole": true
+            }
+          ]
+        }
+      ],
+      "zstd_level": 3,
+      "media_type_raw": "application/vnd.k7d.chunk.v1",
+      "media_type_zstd": "application/vnd.k7d.chunk.v1+zstd",
+      "hmac_annotation": "org.k7d.bundle.hmac",
+      "media_type_config": "application/vnd.oci.image.config.v1+json"
+    }
+  }
+}

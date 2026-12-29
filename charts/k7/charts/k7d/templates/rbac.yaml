@@ -1,0 +1,48 @@
+{{- if .Values.enabled }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ printf "%s-%s" .Release.Namespace (include "k7d.installer" .) | trunc 63 | trimSuffix "-" }}
+  labels:
+    {{- include "k7d.labels" . | nindent 4 }}
+  annotations:
+    # The installer needs its access to restore the nodes after an uninstall.
+    # The last node removes these objects.
+    helm.sh/resource-policy: keep
+rules:
+  - apiGroups: ["apps"]
+    resources: ["daemonsets"]
+    resourceNames: [{{ include "k7d.installer" . | quote }}]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "patch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+  - apiGroups: [""]
+    resources: ["serviceaccounts"]
+    resourceNames: [{{ include "k7d.installer" . | quote }}]
+    verbs: ["patch"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles", "clusterrolebindings"]
+    resourceNames: [{{ printf "%s-%s" .Release.Namespace (include "k7d.installer" .) | trunc 63 | trimSuffix "-" }}]
+    verbs: ["get", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ printf "%s-%s" .Release.Namespace (include "k7d.installer" .) | trunc 63 | trimSuffix "-" }}
+  labels:
+    {{- include "k7d.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ printf "%s-%s" .Release.Namespace (include "k7d.installer" .) | trunc 63 | trimSuffix "-" }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "k7d.installer" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

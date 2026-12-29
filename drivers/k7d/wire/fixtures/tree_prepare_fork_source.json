@@ -1,0 +1,27 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "tree_prepare_fork_source",
+    "tree_id": "tree-1",
+    "node_id": "root",
+    "refresh": false
+  },
+  "reply": {
+    "status": "tree_prepared",
+    "node_id": "root",
+    "wrote_base": true,
+    "wrote_base_incremental": true,
+    "base_disk_bytes": 4096,
+    "latency_ns": 2000,
+    "guest_cids": [
+      42
+    ],
+    "agent_endpoints": [
+      {
+        "vsock": {
+          "cid": 42
+        }
+      }
+    ]
+  }
+}

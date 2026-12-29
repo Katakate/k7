@@ -1,0 +1,220 @@
+{{- $health := required "controller.healthProbeBindAddress" .Values.controller.healthProbeBindAddress }}
+{{- $healthPort := required "controller.healthProbePort" .Values.controller.healthProbePort }}
+{{- if not (hasSuffix (printf ":%v" $healthPort) $health) }}
+{{- fail "controller.healthProbeBindAddress must end with controller.healthProbePort" }}
+{{- end }}
+{{- if lt (int .Values.controller.replicaCount) 2 }}
+{{- fail "controller.replicaCount must be at least 2 so one restart still serves the webhook" }}
+{{- end }}
+{{- if ne .Values.controller.leaderElect "true" }}
+{{- fail "controller.leaderElect must be true" }}
+{{- end }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: k7-controller
+  namespace: {{ required "namespace" .Values.namespace }}
+  labels:
+    app.kubernetes.io/name: k7
+    app.kubernetes.io/component: controller
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: k7-controller
+  labels:
+    app.kubernetes.io/name: k7
+    app.kubernetes.io/component: controller
+rules:
+  - apiGroups: ["agents.x-k8s.io"]
+    resources: ["sandboxes"]
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+  # OpenShift asks for this before an object may name one of these its owner.
+  - apiGroups: ["agents.x-k8s.io"]
+    resources: ["sandboxes/finalizers"]
+    verbs: ["update"]
+  - apiGroups: ["k7.katakate.org"]
+    resources: ["egresspolicies/finalizers"]
+    verbs: ["update"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "watch", "patch", "update"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["cilium.io"]
+    resources: ["ciliumnetworkpolicies"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["k7.katakate.org"]
+    resources: ["egresspolicies"]
+    verbs: ["get", "list", "watch", "update", "patch"]
+  - apiGroups: ["k7.katakate.org"]
+    resources: ["egresspolicies/status"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: ["k7.katakate.org"]
+    resources: ["sandboxruntimes"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["k7.katakate.org"]
+    resources: ["sandboxruntimes/status"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: ["k7.katakate.org"]
+    resources: ["runtimeprofiles"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["k7.katakate.org"]
+    resources: ["sandboxsnapshots"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["k7.katakate.org"]
+    resources: ["sandboxsnapshots/status"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: ["k7.katakate.org"]
+    resources: ["snapshotclasses"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["k7.katakate.org"]
+    resources: ["sandboxforks"]
+    verbs: ["get", "list", "watch", "update", "patch"]
+  - apiGroups: ["k7.katakate.org"]
+    resources: ["sandboxforks/status"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: ["k7.katakate.org"]
+    resources: ["sandboxgroups"]
+    verbs: ["get", "list", "watch", "update", "patch"]
+  - apiGroups: ["k7.katakate.org"]
+    resources: ["sandboxgroups/status"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: ["k7.katakate.org"]
+    resources: ["nodetasks"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: ["k7.katakate.org"]
+    resources: ["nodetasks/status"]
+    verbs: ["get"]
+  {{- if eq .Values.controller.leaderElect "true" }}
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: k7-controller
+  labels:
+    app.kubernetes.io/name: k7
+    app.kubernetes.io/component: controller
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: k7-controller
+subjects:
+  - kind: ServiceAccount
+    name: k7-controller
+    namespace: {{ .Values.namespace }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: k7-controller
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/name: k7
+    app.kubernetes.io/component: controller
+spec:
+  replicas: {{ .Values.controller.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: k7
+      app.kubernetes.io/component: controller
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: k7
+        app.kubernetes.io/component: controller
+    spec:
+      serviceAccountName: k7-controller
+      automountServiceAccountToken: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: controller
+          image: "{{ required "image.repository" .Values.image.repository }}:{{ required "image.tag" .Values.image.tag }}"
+          imagePullPolicy: {{ required "image.pullPolicy" .Values.image.pullPolicy }}
+          command: ["/controller"]
+          args:
+            - --metrics-bind-address={{ required "controller.metricsBindAddress" .Values.controller.metricsBindAddress }}
+            - --health-probe-bind-address={{ $health }}
+            - --leader-elect={{ required "controller.leaderElect" .Values.controller.leaderElect }}
+            - --leader-election-namespace={{ .Values.namespace }}
+            - --cluster-name={{ required "clusterName" .Values.clusterName }}
+            - --staging-dir=/var/lib/k7/staging
+            {{- with .Values.objectStorage }}
+            {{- if .endpoint }}
+            - --object-storage=s3://{{ .bucket }}/{{ .prefix }}
+            {{- end }}
+            {{- end }}
+            - --rpc-timeout={{ required "controller.rpcTimeout" .Values.controller.rpcTimeout }}
+            - --webhook-port=9443
+            - --webhook-cert-dir=/certs
+          ports:
+            - name: health
+              containerPort: {{ $healthPort }}
+              protocol: TCP
+            - name: webhook
+              containerPort: 9443
+              protocol: TCP
+          volumeMounts:
+            - name: webhook-cert
+              mountPath: /certs
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: {{ .Values.controller.resources.requests.cpu | quote }}
+              memory: {{ .Values.controller.resources.requests.memory | quote }}
+            limits:
+              cpu: {{ .Values.controller.resources.limits.cpu | quote }}
+              memory: {{ .Values.controller.resources.limits.memory | quote }}
+      volumes:
+        - name: webhook-cert
+          secret:
+            secretName: k7-webhook-cert
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: k7-controller
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/name: k7
+    app.kubernetes.io/component: controller
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: k7
+      app.kubernetes.io/component: controller

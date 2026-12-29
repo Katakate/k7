@@ -1,0 +1,21 @@
+{{- if .Capabilities.APIVersions.Has "security.openshift.io/v1" }}
+{{- /* The node agent mounts host paths. The controller has a fixed user. */}}
+{{- range $account, $scc := dict "k7-node-agent" "privileged" "k7-controller" "nonroot-v2" }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $account }}-scc
+  namespace: {{ $.Values.namespace }}
+  labels:
+    app.kubernetes.io/name: k7
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:openshift:scc:{{ $scc }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $account }}
+    namespace: {{ $.Values.namespace }}
+{{- end }}
+{{- end }}

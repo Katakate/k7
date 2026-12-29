@@ -1,0 +1,25 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "reattach_sandbox",
+    "sandbox_id": "sandbox-1"
+  },
+  "reply": {
+    "status": "sandbox_found",
+    "vm_id": "vm-1",
+    "guest_cid": 42,
+    "vcpus": 2,
+    "vm_index": 0,
+    "cluster_id": "cluster-1",
+    "pod_netns_attached": true,
+    "agent_endpoint": {
+      "vsock": {
+        "cid": 42
+      }
+    },
+    "backend": "native",
+    "frozen": false,
+    "liveness_exec": [],
+    "readiness_exec": []
+  }
+}

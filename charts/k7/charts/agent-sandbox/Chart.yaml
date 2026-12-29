@@ -1,0 +1,7 @@
+apiVersion: v2
+name: agent-sandbox
+description: The agent-sandbox controller and CRDs that k7 builds on, from the upstream release manifest
+type: application
+version: 1.0.12
+appVersion: v1.0.12
+home: https://github.com/kubernetes-sigs/agent-sandbox

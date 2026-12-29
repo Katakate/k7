@@ -1,0 +1,10 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "pause_vm",
+    "vm_id": "vm-1"
+  },
+  "reply": {
+    "status": "ok"
+  }
+}

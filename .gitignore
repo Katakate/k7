@@ -39,7 +39,6 @@ coverage.xml
 # IDE/editor
 .vscode/
 .idea/
-editor-config/plans/
 
 # Temporary files
 tmp/
@@ -64,3 +63,10 @@ k7-vm-ssh-key.pub
 
 # Integration run artifacts (utils/run-integration-tests.sh)
 itest-artifacts/
+
+# Go
+/bin/
+/.tools/
+/cover.out
+*.test
+

@@ -1,0 +1,11 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "sandbox_snapshot_delete",
+    "snapshot_id": "snap-0123456789abcdef"
+  },
+  "reply": {
+    "status": "snapshot_deleted",
+    "snapshot_id": "snap-0123456789abcdef"
+  }
+}

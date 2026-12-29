@@ -1,0 +1,76 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "create_vm",
+    "config": {
+      "kernel": "/usr/local/share/k7d/vmlinux",
+      "initrd": null,
+      "cmdline": "root=/dev/vda console=ttyS0",
+      "memory_mb": 512,
+      "vcpus": 2,
+      "cpu_quota": 100000,
+      "cpu_period": 100000,
+      "vsock": true,
+      "virtiofs": [
+        {
+          "host_dir": "/var/lib/k7d/share",
+          "guest_mount": "/share",
+          "readonly": true
+        }
+      ],
+      "block_devices": [
+        {
+          "host_path": "/var/lib/k7d/root.img",
+          "readonly": true,
+          "guest_mount": "/",
+          "fstype": "erofs"
+        }
+      ],
+      "guest_dirs": [
+        "/run/empty"
+      ],
+      "scratch_size_bytes": 1073741824,
+      "container_scratch": [
+        {
+          "name": "app",
+          "size_bytes": 268435456
+        }
+      ],
+      "data_disks": [
+        {
+          "id": "data-1",
+          "size_bytes": 1073741824,
+          "guest_mount": "/data"
+        }
+      ],
+      "docker": {
+        "graph_size_bytes": 8589934592
+      },
+      "sandbox_id": "sandbox-1",
+      "pod_uid": "pod-uid-1",
+      "pod_namespace": "labs",
+      "network": {
+        "cluster_id": "cluster-1",
+        "vm_index": 0,
+        "pod_netns": "/var/run/netns/pod-1"
+      },
+      "dilation": 1,
+      "backend": "native",
+      "fc_shared_load_mem": false,
+      "transport": "mmio"
+    }
+  },
+  "reply": {
+    "status": "vm_created",
+    "vm_id": "vm-1",
+    "guest_cid": 42,
+    "vm_index": 0,
+    "pod_netns_attached": true,
+    "pooled": false,
+    "agent_endpoint": {
+      "vsock": {
+        "cid": 42
+      }
+    }
+  }
+}

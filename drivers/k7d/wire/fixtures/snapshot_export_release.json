@@ -1,0 +1,10 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "snapshot_export_release",
+    "snapshot_id": "snap-0123456789abcdef"
+  },
+  "reply": {
+    "status": "ok"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "sandbox_snapshot",
+    "sandbox_id": "sandbox-1",
+    "pod_uid": null,
+    "name": "before-write",
+    "labels": {
+      "episode": "1"
+    },
+    "if_name_exists": null
+  },
+  "reply": {
+    "status": "snapshot_taken",
+    "snapshot_id": "snap-0123456789abcdef",
+    "keyframe_uuid": "11111111-2222-3333-4444-555555555555",
+    "content_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "sessions_interrupted": true,
+    "bytes_mem": 4096,
+    "bytes_disk": 8192,
+    "created_at_unix": 1700000000,
+    "incremental": true
+  }
+}

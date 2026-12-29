@@ -1,0 +1,11 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "tree_protect",
+    "tree_id": "tree-1",
+    "node_id": "root"
+  },
+  "reply": {
+    "status": "ok"
+  }
+}

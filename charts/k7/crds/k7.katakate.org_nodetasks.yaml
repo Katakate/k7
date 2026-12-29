@@ -1,0 +1,78 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: nodetasks.k7.katakate.org
+spec:
+  group: k7.katakate.org
+  names:
+    kind: NodeTask
+    listKind: NodeTaskList
+    plural: nodetasks
+    singular: nodetask
+  scope: Namespaced
+  versions:
+  - name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            properties:
+              args:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+              deadline:
+                format: date-time
+                type: string
+              nodeName:
+                minLength: 1
+                type: string
+              op:
+                minLength: 1
+                type: string
+            required:
+            - nodeName
+            - op
+            type: object
+          status:
+            properties:
+              body:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+              code:
+                format: int32
+                type: integer
+              complete:
+                type: boolean
+              error:
+                type: string
+              started:
+                format: date-time
+                type: string
+            type: object
+        type: object
+    selectableFields:
+    - jsonPath: .spec.nodeName
+    served: true
+    storage: true
+    subresources:
+      status: {}

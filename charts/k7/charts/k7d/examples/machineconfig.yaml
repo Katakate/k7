@@ -1,0 +1,44 @@
+# Not installed by the chart. For an OpenShift cluster that wants the
+# Machine Config Operator to own the CRI-O drop-in the node installer
+# writes. The DaemonSet still installs the release, the guest images,
+# and the unit (rendered from packaging/k7d.service.in). Do not apply
+# this on k3s.
+apiVersion: machineconfiguration.openshift.io/v1
+kind: MachineConfig
+metadata:
+  labels:
+    machineconfiguration.openshift.io/role: worker
+  name: 50-k7d-crio
+spec:
+  config:
+    ignition:
+      version: 3.4.0
+    storage:
+      files:
+        - path: /etc/crio/crio.conf.d/50-k7.conf
+          mode: 0644
+          contents:
+            # # k7d-node-installer
+            # [crio.runtime.runtimes.k7]
+            # runtime_path = "/usr/local/bin/containerd-shim-k7-v2"
+            # runtime_type = "vm"
+            # runtime_root = "/run/k7"
+            # privileged_without_host_devices = true
+            #
+            # [crio.runtime.runtimes.k7-fc]
+            # runtime_path = "/usr/local/bin/containerd-shim-k7-v2"
+            # runtime_type = "vm"
+            # runtime_root = "/run/k7-fc"
+            # runtime_config_path = "/etc/k7d/shim-k7-fc.toml"
+            # privileged_without_host_devices = true
+            source: data:text/plain;charset=utf-8;base64,IyBrN2Qtbm9kZS1pbnN0YWxsZXIKW2NyaW8ucnVudGltZS5ydW50aW1lcy5rN10KcnVudGltZV9wYXRoID0gIi91c3IvbG9jYWwvYmluL2NvbnRhaW5lcmQtc2hpbS1rNy12MiIKcnVudGltZV90eXBlID0gInZtIgpydW50aW1lX3Jvb3QgPSAiL3J1bi9rNyIKcHJpdmlsZWdlZF93aXRob3V0X2hvc3RfZGV2aWNlcyA9IHRydWUKCltjcmlvLnJ1bnRpbWUucnVudGltZXMuazctZmNdCnJ1bnRpbWVfcGF0aCA9ICIvdXNyL2xvY2FsL2Jpbi9jb250YWluZXJkLXNoaW0tazctdjIiCnJ1bnRpbWVfdHlwZSA9ICJ2bSIKcnVudGltZV9yb290ID0gIi9ydW4vazctZmMiCnJ1bnRpbWVfY29uZmlnX3BhdGggPSAiL2V0Yy9rN2Qvc2hpbS1rNy1mYy50b21sIgpwcml2aWxlZ2VkX3dpdGhvdXRfaG9zdF9kZXZpY2VzID0gdHJ1ZQo=
+        - path: /etc/k7d/shim-k7-fc.toml
+          mode: 0644
+          contents:
+            source: data:text/plain;charset=utf-8;base64,YmFja2VuZCA9ICJmaXJlY3JhY2tlciIK
+    systemd:
+      units:
+        # install.sh renders packaging/k7d.service.in to this path.
+        # Enable it only after that file is on the node.
+        - name: k7d.service
+          enabled: true

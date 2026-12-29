@@ -1,0 +1,12 @@
+{
+  "read_only": true,
+  "request": {
+    "op": "ping"
+  },
+  "reply": {
+    "status": "pong",
+    "version": "0.10.0",
+    "fork_nonquiescent_blk": 0,
+    "fork_nonquiescent_net": 0
+  }
+}

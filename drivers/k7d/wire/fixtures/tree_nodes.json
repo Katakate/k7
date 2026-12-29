@@ -1,0 +1,59 @@
+{
+  "read_only": true,
+  "request": {
+    "op": "tree_nodes",
+    "tree_id": "tree-1"
+  },
+  "reply": {
+    "status": "tree_node_list",
+    "nodes": [
+      {
+        "id": "root",
+        "parent": null,
+        "children": [
+          "child"
+        ],
+        "state": "live",
+        "dirty_page_count": 0,
+        "has_base_snapshot": true,
+        "label": "root",
+        "created_at_unix": 1700000000,
+        "last_active_at_unix": 1700000100,
+        "protected": false,
+        "kind": "vm",
+        "vm_count": 1,
+        "parked_disk_dirs": [],
+        "auto_suspended": false,
+        "base_identity": 1,
+        "retained_keyframes": [
+          {
+            "identity": 1,
+            "disk_bytes": 4096
+          }
+        ],
+        "base_disk_bytes": 4096
+      }
+    ],
+    "usage": {
+      "live_vm_count": 1,
+      "live_ram_bytes": 536870912,
+      "disk_bytes": 4096,
+      "total_nodes": 1,
+      "live_node_count": 1
+    },
+    "budget": {
+      "max_live_vms": 8,
+      "max_live_ram_bytes": 8589934592,
+      "max_disk_bytes": 34359738368,
+      "max_chain_depth": 1
+    },
+    "live_guest_cids": {},
+    "live_agent_endpoints": {},
+    "live_dilation": {},
+    "dilation_policy": {},
+    "dilation_trajectory": {},
+    "live_ksm": {},
+    "live_cpu": {},
+    "dilation_ladder": {}
+  }
+}

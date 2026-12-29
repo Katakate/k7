@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["nodeSelector", "release", "cri", "runtimeClass", "readyLabel"],
+  "properties": {
+    "enabled": { "type": "boolean" },
+    "socketGroup": {
+      "type": "object",
+      "properties": {
+        "gid": { "type": "integer", "minimum": 1, "maximum": 65533 }
+      }
+    },
+    "nodeSelector": { "type": "object" },
+    "affinity": { "type": "object" },
+    "installPackages": { "type": "boolean" },
+    "hostDirs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "uid", "gid", "mode"],
+        "properties": {
+          "path": { "type": "string", "pattern": "^/var/lib/[A-Za-z0-9/._-]+$" },
+          "uid": { "type": "integer", "minimum": 0 },
+          "gid": { "type": "integer", "minimum": 0 },
+          "mode": { "type": "string", "pattern": "^0[0-7]{3}$" }
+        }
+      }
+    },
+    "tolerations": { "type": "array" },
+    "cri": { "type": "string", "enum": ["auto", "k3s", "rke2", "crio", "containerd"] },
+    "release": {
+      "type": "object",
+      "required": ["version", "url", "sha256"],
+      "properties": {
+        "version": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "guestImages": {
+      "type": "object",
+      "properties": {
+        "kernel": { "$ref": "#/definitions/guestFile" },
+        "initrd": { "$ref": "#/definitions/guestFile" }
+      }
+    },
+    "runtimeClass": {
+      "type": "object",
+      "properties": {
+        "create": { "type": "boolean" }
+      }
+    },
+    "readyLabel": {
+      "type": "object",
+      "required": ["key", "value"],
+      "properties": {
+        "key": { "type": "string", "minLength": 1 },
+        "value": { "type": "string", "minLength": 1 }
+      }
+    }
+  },
+  "definitions": {
+    "guestFile": {
+      "type": "object",
+      "properties": {
+        "url": { "type": "string" },
+        "sha256": { "type": "string" }
+      }
+    }
+  }
+}

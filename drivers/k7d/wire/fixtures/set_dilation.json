@@ -1,0 +1,17 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "set_dilation",
+    "cluster_id": "cluster-1",
+    "factor": 4
+  },
+  "reply": {
+    "status": "dilation_set",
+    "cluster_id": "cluster-1",
+    "vm_ids": [
+      "vm-1"
+    ],
+    "factor": 4,
+    "latency_ns": 1000
+  }
+}

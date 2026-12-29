@@ -1,0 +1,42 @@
+{{- if and .Values.enabled (eq (include "k7d.renderRuntimeClass" (dict "name" "k7" "root" .) | trim) "yes") }}
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: k7
+  labels:
+    {{- include "k7d.labels" . | nindent 4 }}
+handler: {{ .Values.runtimeClass.k7.handler | quote }}
+{{- with .Values.runtimeClass.nodeSelector }}
+scheduling:
+  nodeSelector:
+    {{- toYaml . | nindent 4 }}
+  {{- with $.Values.tolerations }}
+  tolerations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- end }}
+{{- if and .Values.enabled (eq (include "k7d.renderRuntimeClass" (dict "name" "k7-fc" "root" .) | trim) "yes") }}
+---
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: k7-fc
+  labels:
+    {{- include "k7d.labels" . | nindent 4 }}
+handler: {{ .Values.runtimeClass.k7fc.handler | quote }}
+{{- with .Values.runtimeClass.k7fc.overhead }}
+overhead:
+  podFixed:
+    {{- toYaml . | nindent 4 }}
+{{- end }}
+{{- with .Values.runtimeClass.nodeSelector }}
+scheduling:
+  nodeSelector:
+    {{- toYaml . | nindent 4 }}
+  {{- with $.Values.tolerations }}
+  tolerations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,18 @@
+{
+  "read_only": true,
+  "request": {
+    "op": "vm_status",
+    "vm_id": "vm-1"
+  },
+  "reply": {
+    "status": "vm_state",
+    "vm_id": "vm-1",
+    "state": "running",
+    "guest_cid": 42,
+    "virtiofs_shares": 1,
+    "block_devices": 2,
+    "fork_memory_full_copy": false,
+    "kernel": "/usr/local/share/k7d/vmlinux",
+    "backend": "native"
+  }
+}

@@ -1,0 +1,31 @@
+{{- if .Values.defaults.create }}
+apiVersion: k7.katakate.org/v1alpha1
+kind: SnapshotClass
+metadata:
+  name: k7-local
+  labels:
+    app.kubernetes.io/name: k7
+spec:
+  provisioner: {{ .Values.driver.name }}
+  {{- if or .Values.defaults.snapshotTTL .Values.objectStorage.endpoint }}
+  parameters:
+    {{- with .Values.defaults.snapshotTTL }}
+    ttl: {{ . | quote }}
+    {{- end }}
+    {{- if .Values.objectStorage.endpoint }}
+    transport: s3
+    {{- end }}
+  {{- end }}
+---
+# A RuntimeProfile has the name of the RuntimeClass it describes.
+apiVersion: k7.katakate.org/v1alpha1
+kind: RuntimeProfile
+metadata:
+  name: {{ .Values.driver.runtimeClass }}
+  labels:
+    app.kubernetes.io/name: k7
+spec:
+  driver: {{ .Values.driver.name }}
+  memorySharing: Namespace
+  defaultSnapshotClass: k7-local
+{{- end }}

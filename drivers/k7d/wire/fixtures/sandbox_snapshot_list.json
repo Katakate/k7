@@ -1,0 +1,56 @@
+{
+  "read_only": true,
+  "request": {
+    "op": "sandbox_snapshot_list",
+    "sandbox_id": "sandbox-1",
+    "pod_uid": null
+  },
+  "reply": {
+    "status": "snapshot_list",
+    "snapshots": [
+      {
+        "snapshot_id": "snap-0123456789abcdef",
+        "keyframe_uuid": "11111111-2222-3333-4444-555555555555",
+        "content_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "sandbox_id": "sandbox-1",
+        "pod_uid": "pod-uid-1",
+        "pod_namespace": "labs",
+        "vm_id": "vm-1",
+        "name": "before-write",
+        "labels": {
+          "episode": "1"
+        },
+        "backend": "native",
+        "created_at_unix": 1700000000,
+        "bytes_mem": 4096,
+        "bytes_disk": 8192,
+        "incremental": true,
+        "memory_mb": 512,
+        "vcpus": 2,
+        "cpu_quota": 100000,
+        "cpu_period": 100000,
+        "disks": [
+          {
+            "index": 0,
+            "live_path": "/var/lib/k7d/root.img",
+            "file": "disk-0.img"
+          }
+        ],
+        "net": {
+          "vm_index": 0,
+          "in_pod": true,
+          "egress": {
+            "mode": "whitelist",
+            "allow": [
+              {
+                "cidr": "10.200.0.0/24",
+                "port": 443
+              }
+            ],
+            "allow_dns": "10.200.0.1"
+          }
+        }
+      }
+    ]
+  }
+}

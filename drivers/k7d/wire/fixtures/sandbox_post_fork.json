@@ -1,0 +1,25 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "sandbox_post_fork",
+    "sandbox_id": "sandbox-1",
+    "pod_uid": null
+  },
+  "reply": {
+    "status": "sandbox_post_fork",
+    "sandbox_id": "sandbox-1",
+    "vm_id": "vm-1",
+    "reseeded": true,
+    "hostname": "",
+    "machine_id": "0123456789abcdef0123456789abcdef",
+    "ssh_host_keys": [
+      "/etc/ssh/ssh_host_ed25519_key"
+    ],
+    "hooks": [
+      "/etc/k7d/post-fork.d/10-mark"
+    ],
+    "garp": [
+      "eth0"
+    ]
+  }
+}

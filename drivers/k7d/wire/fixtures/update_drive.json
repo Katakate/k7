@@ -1,0 +1,12 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "update_drive",
+    "vm_id": "vm-1",
+    "device_index": 0,
+    "host_path": "/var/lib/k7d/filled.img"
+  },
+  "reply": {
+    "status": "ok"
+  }
+}

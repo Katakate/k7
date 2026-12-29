@@ -1,0 +1,17 @@
+k7 {{ .Chart.Version }} is installed in namespace {{ .Values.namespace }}.
+{{- if eq .Values.driver.name "fake" }}
+
+It uses the in-memory fake driver, which runs no microVMs.
+{{- else if .Values.k7d.enabled }}
+
+The k7d installer is now preparing the nodes. This takes a few minutes and
+restarts each node's container runtime once. Watch it with:
+
+  kubectl get nodes -L katakate.org/k7d-ready
+
+Nodes that cannot run k7d are left alone. To see why:
+
+  kubectl -n {{ .Release.Namespace }} logs -l app.kubernetes.io/component=node-installer --prefix
+
+Sandboxes with runtimeClassName {{ .Values.driver.runtimeClass }} start on the ready nodes.
+{{- end }}

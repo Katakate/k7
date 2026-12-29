@@ -1,0 +1,8 @@
+{{- if .Values.createNamespace }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ required "namespace" .Values.namespace }}
+  labels:
+    app.kubernetes.io/name: k7
+{{- end }}

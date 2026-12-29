@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["namespace", "createNamespace", "clusterName", "image", "controller", "nodeAgent", "driver", "webhook", "metering", "k7d", "agentSandbox", "defaults", "objectStorage"],
+  "properties": {
+    "enabled": {
+      "description": "Read by a chart that has this one as a dependency.",
+      "type": "boolean"
+    },
+    "global": {
+      "type": "object"
+    },
+    "namespace": { "type": "string", "minLength": 1 },
+    "clusterName": { "type": "string", "minLength": 1 },
+    "createNamespace": { "type": "boolean" },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "tag", "pullPolicy"],
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string", "minLength": 1, "not": { "const": "latest" } },
+        "pullPolicy": { "enum": ["IfNotPresent", "Always", "Never"] }
+      }
+    },
+    "controller": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["replicaCount", "leaderElect", "metricsBindAddress", "healthProbeBindAddress", "healthProbePort", "rpcTimeout", "resources"],
+      "properties": {
+        "replicaCount": { "type": "integer", "minimum": 2 },
+        "leaderElect": { "enum": ["true"] },
+        "rpcTimeout": { "type": "string", "minLength": 1 },
+        "metricsBindAddress": { "type": "string", "minLength": 1 },
+        "healthProbeBindAddress": { "type": "string", "minLength": 1 },
+        "healthProbePort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "resources": { "$ref": "#/definitions/resources" }
+      }
+    },
+    "nodeAgent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["driverDialTimeout", "syncInterval", "healthProbeBindAddress", "healthProbePort", "usageSampleInterval", "usageSinkURL", "usageSinkTimeout", "resources"],
+      "properties": {
+        "nodeSelector": { "type": "object" },
+        "driverDialTimeout": { "type": "string", "minLength": 1 },
+        "syncInterval": { "type": "string", "minLength": 1 },
+        "healthProbeBindAddress": { "type": "string", "minLength": 1 },
+        "healthProbePort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "usageSampleInterval": { "type": "string", "minLength": 1 },
+        "usageSinkURL": { "type": "string", "minLength": 1 },
+        "usageSinkTimeout": { "type": "string", "minLength": 1 },
+        "resources": { "$ref": "#/definitions/resources" }
+      }
+    },
+    "metering": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sinks"],
+      "properties": {
+        "sinks": {
+          "type": "array",
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "type", "url", "headersSecretRef"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" },
+              "type": { "enum": ["http"] },
+              "url": { "type": "string", "minLength": 1 },
+              "headersSecretRef": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "key"],
+                "properties": {
+                  "name": { "const": "k7-metering-headers" },
+                  "key": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "agentSandbox": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["enabled"],
+      "properties": { "enabled": { "type": "boolean" } }
+    },
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["create", "snapshotTTL"],
+      "properties": {
+        "create": { "type": "boolean" },
+        "snapshotTTL": { "type": "string", "pattern": "^([1-9][0-9]*(h|m|s))?$" }
+      }
+    },
+    "objectStorage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["endpoint", "region", "bucket", "prefix", "secretName"],
+      "properties": {
+        "endpoint": { "type": "string", "pattern": "^(https?://[^ /]+)?$" },
+        "region": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+        "bucket": { "type": "string", "pattern": "^[a-zA-Z0-9._-]*$" },
+        "prefix": { "type": "string", "pattern": "^[a-zA-Z0-9._/-]+$" },
+        "secretName": { "type": "string", "minLength": 1 }
+      },
+      "if": { "properties": { "endpoint": { "minLength": 1 } } },
+      "then": { "properties": { "bucket": { "minLength": 1 } } }
+    },
+    "k7d": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" }
+      }
+    },
+    "webhook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runtimeClasses"],
+      "properties": {
+        "runtimeClasses": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }
+        }
+      }
+    },
+    "driver": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "socketPath", "healthBindAddress", "healthPort", "runtimeClass", "cpuPool", "capabilities", "resources"],
+      "properties": {
+        "name": { "enum": ["fake", "k7d"] },
+        "socketPath": { "type": "string", "minLength": 1 },
+        "healthBindAddress": { "type": "string", "minLength": 1 },
+        "healthPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "runtimeClass": { "type": "string", "minLength": 1 },
+        "cpuPool": { "type": "string", "minLength": 1 },
+        "k7dSocketGroup": { "type": ["integer", "null"], "minimum": 1 },
+        "k7dBackend": { "type": ["string", "null"], "minLength": 1 },
+        "criStateDir": { "type": ["string", "null"], "minLength": 1 },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "resources": { "$ref": "#/definitions/resources" }
+      }
+    }
+  },
+  "definitions": {
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requests", "limits"],
+      "properties": {
+        "requests": { "$ref": "#/definitions/quantity" },
+        "limits": { "$ref": "#/definitions/quantity" }
+      }
+    },
+    "quantity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cpu", "memory"],
+      "properties": {
+        "cpu": { "type": "string", "minLength": 1 },
+        "memory": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

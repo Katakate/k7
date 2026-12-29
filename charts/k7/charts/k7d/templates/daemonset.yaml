@@ -1,0 +1,123 @@
+{{- if .Values.enabled }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "k7d.installer" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "k7d.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "k7d.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: node-installer
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "k7d.name" . }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: node-installer
+      annotations:
+        k7d.katakate.org/release-version: {{ .Values.release.version | quote }}
+        k7d.katakate.org/release-sha256: {{ .Values.release.sha256 | quote }}
+        k7d.katakate.org/socket-gid: {{ .Values.socketGroup.gid | default "" | quote }}
+        checksum/installer: {{ include "k7d.installerID" . | quote }}
+    spec:
+      serviceAccountName: {{ include "k7d.installer" . }}
+      automountServiceAccountToken: true
+      hostNetwork: true
+      hostPID: true
+      dnsPolicy: ClusterFirstWithHostNet
+      terminationGracePeriodSeconds: 180
+      nodeSelector:
+        {{- toYaml .Values.nodeSelector | nindent 8 }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: node-installer
+          image: {{ include "k7d.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/bash", "/opt/k7d/entrypoint.sh"]
+          securityContext:
+            privileged: true
+          env:
+            - name: K7D_RELEASE_URL
+              value: {{ .Values.release.url | quote }}
+            - name: K7D_RELEASE_SHA256
+              value: {{ .Values.release.sha256 | quote }}
+            - name: K7D_RELEASE_VERSION
+              value: {{ .Values.release.version | quote }}
+            - name: K7D_SOCKET_GID
+              value: {{ .Values.socketGroup.gid | default "" | quote }}
+            - name: K7D_GUEST_KERNEL_URL
+              value: {{ .Values.guestImages.kernel.url | quote }}
+            - name: K7D_GUEST_KERNEL_SHA256
+              value: {{ .Values.guestImages.kernel.sha256 | quote }}
+            - name: K7D_GUEST_INITRD_URL
+              value: {{ .Values.guestImages.initrd.url | quote }}
+            - name: K7D_GUEST_INITRD_SHA256
+              value: {{ .Values.guestImages.initrd.sha256 | quote }}
+            - name: K7D_CRI
+              value: {{ .Values.cri | quote }}
+            - name: K7D_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: K7D_DS_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: K7D_DS_NAME
+              value: {{ include "k7d.installer" . | quote }}
+            - name: K7D_CLUSTER_ROLE
+              value: {{ printf "%s-%s" .Release.Namespace (include "k7d.installer" .) | trunc 63 | trimSuffix "-" }}
+            - name: K7D_READY_LABEL_KEY
+              value: {{ .Values.readyLabel.key | quote }}
+            - name: K7D_READY_LABEL_VALUE
+              value: {{ .Values.readyLabel.value | quote }}
+            - name: K7D_INSTALL_PACKAGES
+              value: {{ .Values.installPackages | quote }}
+            - name: K7D_HOST_DIRS
+              value: "{{ range .Values.hostDirs }}{{ printf "%s:%d:%d:%s " .path (int .uid) (int .gid) .mode }}{{ end }}"
+            - name: K7D_INSTALLER_ID
+              value: {{ include "k7d.installerID" . | quote }}
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - test -f /host/var/lib/k7d/node-installer-ready || test -f /tmp/skipped
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            failureThreshold: 120
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: scripts
+              mountPath: /opt/k7d
+              readOnly: true
+            - name: host
+              mountPath: /host
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ include "k7d.installer" . }}
+            defaultMode: 0555
+        - name: host
+          hostPath:
+            path: /
+            type: Directory
+{{- end }}

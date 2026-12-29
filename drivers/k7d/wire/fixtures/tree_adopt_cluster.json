@@ -1,0 +1,34 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "tree_adopt_cluster",
+    "vm_ids": [
+      "vm-1"
+    ],
+    "budget": null,
+    "tree_id": "tree-1",
+    "egress": null,
+    "dilation_policy": null,
+    "dilation_config": null,
+    "ksm": false
+  },
+  "reply": {
+    "status": "tree_created",
+    "tree_id": "tree-1",
+    "root_id": "root",
+    "guest_cids": [
+      42
+    ],
+    "agent_endpoints": [
+      {
+        "vsock": {
+          "cid": 42
+        }
+      }
+    ],
+    "pause_ns": [
+      500
+    ],
+    "max_pause_ns": 500
+  }
+}

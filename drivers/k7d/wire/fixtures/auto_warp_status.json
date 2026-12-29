@@ -1,0 +1,32 @@
+{
+  "read_only": true,
+  "request": {
+    "op": "auto_warp_status",
+    "cluster_id": "cluster-1"
+  },
+  "reply": {
+    "status": "auto_warp",
+    "cluster_id": "cluster-1",
+    "mode": "jump",
+    "holders": [
+      "gym"
+    ],
+    "stats": {
+      "cycles": 4,
+      "warps": 1,
+      "guest_ns_added": 1000000,
+      "wall_ns_paused": 0,
+      "pause_ns": 0,
+      "freeze_ns": 0,
+      "stop_vcpus_ns": 0,
+      "stop_signal_rounds": 0,
+      "quiesce_ns": 0,
+      "decide_ns": 0,
+      "warp_ns": 0,
+      "resume_ns": 0,
+      "resume_failures": 0,
+      "apic_bus_cycle_fs": null,
+      "declines": {}
+    }
+  }
+}

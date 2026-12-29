@@ -1,0 +1,64 @@
+{
+  "read_only": true,
+  "request": {
+    "op": "capabilities"
+  },
+  "reply": {
+    "status": "capabilities",
+    "backends": [
+      {
+        "kind": "native",
+        "capabilities": {
+          "pause": true,
+          "snapshot": true,
+          "rollback": true,
+          "fork-live": true,
+          "fork-snapshot": true,
+          "fork-cross-node": false,
+          "replicate": false,
+          "migrate": false,
+          "snapshot-export": true,
+          "group-fork": true,
+          "clock-warp": true,
+          "egress-fqdn": false,
+          "docker": true,
+          "vm-isolation": false,
+          "share-memory": true,
+          "dilation": true,
+          "dilation_kvm_patch": true,
+          "pci": true,
+          "ksm": true,
+          "virtio_fs": true,
+          "guest_debug": false
+        }
+      },
+      {
+        "kind": "firecracker",
+        "capabilities": {
+          "pause": true,
+          "snapshot": true,
+          "rollback": true,
+          "fork-live": true,
+          "fork-snapshot": true,
+          "fork-cross-node": false,
+          "replicate": false,
+          "migrate": false,
+          "snapshot-export": true,
+          "group-fork": true,
+          "clock-warp": true,
+          "egress-fqdn": false,
+          "docker": true,
+          "vm-isolation": true,
+          "share-memory": false,
+          "dilation": true,
+          "dilation_kvm_patch": false,
+          "pci": true,
+          "ksm": false,
+          "virtio_fs": false,
+          "guest_debug": false
+        }
+      }
+    ],
+    "dilation_probe_error": null
+  }
+}

@@ -1,0 +1,148 @@
+# Every field the templates read is set here.
+# A release pushes the image to image.repository. A local build is loaded
+# into the cluster under the same name (K7_IMAGE_REPOSITORY in
+# hack/versions.env), with image.pullPolicy=Never.
+# The defaults install everything: agent-sandbox, k7d on every node that can
+# run it, and k7. ci/fake-values.yaml runs k7 alone with an in-memory driver.
+
+namespace: k7-system
+createNamespace: false
+clusterName: k7
+
+image:
+  repository: ghcr.io/katakate/k7
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+controller:
+  # Two replicas, one leader. Both pods serve the webhooks, so one
+  # restart does not stop admission. The disruption limit keeps one up.
+  replicaCount: 2
+  leaderElect: "true"
+  metricsBindAddress: "127.0.0.1:8080"
+  healthProbeBindAddress: "0.0.0.0:8081"
+  healthProbePort: 8081
+  rpcTimeout: 10s
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: "500m"
+      memory: 256Mi
+
+nodeAgent:
+  # Used when k7d.enabled is false.
+  nodeSelector: {}
+  driverDialTimeout: 30s
+  syncInterval: 10s
+  healthProbeBindAddress: "0.0.0.0:8084"
+  healthProbePort: 8084
+  usageSampleInterval: 15s
+  usageSinkURL: http://127.0.0.1:9
+  usageSinkTimeout: 1s
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: "200m"
+      memory: 128Mi
+
+# Sandbox admission is limited to these runtime classes. A sandbox that
+# uses another class is not sent to the webhooks.
+webhook:
+  runtimeClasses:
+    - k7
+    - k7-fc
+
+# Empty keeps the single-event usageSinkURL. One http sink posts
+# application/cloudevents-batch+json to <url>/v1/usage/events.
+# headersSecretRef.name must be k7-metering-headers.
+metering:
+  sinks: []
+
+# agent-sandbox v1.0.12. A cluster that already runs it keeps its own.
+agentSandbox:
+  enabled: true
+
+# Installs k7d on the nodes and registers it with their container runtime,
+# which restarts that runtime once. Set false if k7d is already installed.
+k7d:
+  enabled: true
+  # Choose nodes. The labels in nodeSelector are added to
+  # kubernetes.io/os=linux and kubernetes.io/arch=amd64. affinity can also
+  # leave nodes out. Sandboxes tolerate the same taints.
+  nodeSelector: {}
+  affinity: {}
+  tolerations: []
+  # The driver stages snapshot bundles here as uid 65532. k7d, another user,
+  # must be able to enter: a bundle from object storage has its own folder in it.
+  hostDirs:
+    - path: /var/lib/k7/staging
+      uid: 65532
+      gid: 65532
+      mode: "0771"
+
+# A RuntimeProfile and a SnapshotClass, so sandboxes of driver.runtimeClass
+# can be paused, snapshotted and forked with no more setup.
+defaults:
+  create: true
+  # Deletes a snapshot this long after it is ready, unless the snapshot has
+  # its own spec.ttl. "" keeps snapshots until someone deletes them.
+  # Suspend snapshots never expire.
+  snapshotTTL: 720h
+
+# An S3 bucket for snapshot bundles. With one, a suspended sandbox can resume on
+# any node with the same CPU, also when its first node is gone, and a snapshot
+# can be copied to other nodes. The Secret, in this chart's namespace, has the
+# keys accessKey, secretKey and signingKey. k7 signs each bundle with
+# signingKey, which can be any random text.
+objectStorage:
+  # For example https://s3.eu-west-1.amazonaws.com. An https certificate must
+  # come from a public authority. "" turns object storage off.
+  endpoint: ""
+  region: us-east-1
+  bucket: ""
+  prefix: k7
+  secretName: k7-object-storage
+
+driver:
+  name: k7d
+  socketPath: /run/k7/drivers/driver.sock
+  healthBindAddress: "0.0.0.0:8082"
+  healthPort: 8082
+  # Firecracker (RuntimeClass k7-fc) is the default for sandboxes.
+  # RuntimeClass k7 (native) is the opt-in for trusted fleets.
+  runtimeClass: k7-fc
+  # cpuPool names the nodes that can resume each other's snapshots. auto
+  # uses the node's CPU vendor, family and model.
+  cpuPool: auto
+  # The three values below are found automatically. Set them only for a
+  # runtime class or a container runtime that k7 does not know.
+  k7dSocketGroup: null
+  k7dBackend: null
+  criStateDir: null
+  # Capabilities this process's RPCs can perform. migrate, group-fork,
+  # clock-warp, egress-fqdn, docker, vm-isolation, and share-memory are
+  # not RPCs and are not advertised.
+  capabilities:
+    - pause
+    - snapshot
+    - rollback
+    - fork-live
+    - fork-snapshot
+    - fork-cross-node
+    - replicate
+    - snapshot-export
+    # The fake keeps snapshots after the pod is gone. k7d does not
+    # advertise suspend until a conformance case proves that.
+    - suspend
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    # Uploading a bundle to object storage needs this much.
+    limits:
+      cpu: "2"
+      memory: 512Mi

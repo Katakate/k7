@@ -1,0 +1,34 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "set_dilation_policy",
+    "tree_id": "tree-1",
+    "node_id": null,
+    "mode": "down",
+    "config": {
+      "window": 8,
+      "saturated": 0.9,
+      "quiet": 0.2,
+      "ladder": [
+        8,
+        4,
+        2,
+        1
+      ]
+    }
+  },
+  "reply": {
+    "status": "dilation_policy_set",
+    "tree_id": "tree-1",
+    "mode": "down",
+    "nodes": [
+      "root"
+    ],
+    "ladder": [
+      8,
+      4,
+      2,
+      1
+    ]
+  }
+}

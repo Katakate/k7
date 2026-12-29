@@ -1,0 +1,22 @@
+{
+  "read_only": true,
+  "request": {
+    "op": "usage",
+    "sandbox_id": "sandbox-1",
+    "pod_uid": null
+  },
+  "reply": {
+    "status": "sandbox_usage",
+    "sandboxes": [
+      {
+        "sandbox_id": "sandbox-1",
+        "pod_uid": "pod-uid-1",
+        "vm_id": "vm-1",
+        "private_memory_bytes": 67108864,
+        "shared_memory_bytes": 201326592,
+        "cpu_time_ns": 1500000000,
+        "state": "running"
+      }
+    ]
+  }
+}

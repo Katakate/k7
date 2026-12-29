@@ -1,0 +1,466 @@
+{{- $backend := .Values.driver.k7dBackend | default (get (dict "k7" "native" "k7-fc" "firecracker") .Values.driver.runtimeClass) }}
+{{- /* Where k3s and RKE2, containerd, and CRI-O keep the sandbox OCI configs. */}}
+{{- $criDirs := list "/run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io" "/run/containerd/io.containerd.runtime.v2.task/k8s.io" "/run/containers/storage/overlay-containers" }}
+{{- with .Values.driver.criStateDir }}{{ $criDirs = list . }}{{ end }}
+{{- if and (ne .Values.driver.name "fake") (ne .Values.driver.name "k7d") }}
+{{- fail "driver.name must be fake or k7d" }}
+{{- end }}
+{{- if not (hasPrefix "/run/k7/" .Values.driver.socketPath) }}
+{{- fail "driver.socketPath must be under /run/k7/, the shared emptyDir mount" }}
+{{- end }}
+{{- $agentHealth := required "nodeAgent.healthProbeBindAddress" .Values.nodeAgent.healthProbeBindAddress }}
+{{- $agentPort := required "nodeAgent.healthProbePort" .Values.nodeAgent.healthProbePort }}
+{{- if not (hasSuffix (printf ":%v" $agentPort) $agentHealth) }}
+{{- fail "nodeAgent.healthProbeBindAddress must end with nodeAgent.healthProbePort" }}
+{{- end }}
+{{- $driverHealth := required "driver.healthBindAddress" .Values.driver.healthBindAddress }}
+{{- $driverPort := required "driver.healthPort" .Values.driver.healthPort }}
+{{- if not (hasSuffix (printf ":%v" $driverPort) $driverHealth) }}
+{{- fail "driver.healthBindAddress must end with driver.healthPort" }}
+{{- end }}
+{{- $caps := required "driver.capabilities" (join "," .Values.driver.capabilities) }}
+{{- $stagingMount := "/var/lib/k7" }}
+{{- if eq .Values.driver.name "k7d" }}
+{{- $stagingMount = "/var/lib/k7/staging" }}
+{{- end }}
+{{- $sinkURL := required "nodeAgent.usageSinkURL" .Values.nodeAgent.usageSinkURL }}
+{{- $batch := false }}
+{{- $headersKey := "" }}
+{{- if .Values.metering.sinks }}
+{{- if ne (len .Values.metering.sinks) 1 }}
+{{- fail "metering.sinks accepts one http sink" }}
+{{- end }}
+{{- $sink := index .Values.metering.sinks 0 }}
+{{- if ne $sink.type "http" }}
+{{- fail "metering.sinks[].type must be http" }}
+{{- end }}
+{{- if or (not $sink.headersSecretRef) (ne $sink.headersSecretRef.name "k7-metering-headers") (not $sink.headersSecretRef.key) }}
+{{- fail "metering.sinks[].headersSecretRef must name Secret k7-metering-headers and a key" }}
+{{- end }}
+{{- $base := trimSuffix "/" $sink.url }}
+{{- if hasSuffix "/v1/usage/events" $base }}
+{{- $sinkURL = $base }}
+{{- else }}
+{{- $sinkURL = printf "%s/v1/usage/events" $base }}
+{{- end }}
+{{- $batch = true }}
+{{- $headersKey = $sink.headersSecretRef.key }}
+{{- end }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: k7-node-agent
+  namespace: {{ required "namespace" .Values.namespace }}
+  labels:
+    app.kubernetes.io/name: k7
+    app.kubernetes.io/component: node-agent
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: k7-node-agent
+  labels:
+    app.kubernetes.io/name: k7
+    app.kubernetes.io/component: node-agent
+rules:
+  # Cluster-wide reads for usage. Writes are a namespace Role, and
+  # admission limits them to this pod's node.
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["agents.x-k8s.io"]
+    resources: ["sandboxes"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: k7-node-agent
+  labels:
+    app.kubernetes.io/name: k7
+    app.kubernetes.io/component: node-agent
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: k7-node-agent
+subjects:
+  - kind: ServiceAccount
+    name: k7-node-agent
+    namespace: {{ .Values.namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: k7-node-agent
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/name: k7
+    app.kubernetes.io/component: node-agent
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "patch", "update"]
+  - apiGroups: ["k7.katakate.org"]
+    resources: ["nodetasks"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["k7.katakate.org"]
+    resources: ["nodetasks/status"]
+    verbs: ["get", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: k7-node-agent
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/name: k7
+    app.kubernetes.io/component: node-agent
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: k7-node-agent
+subjects:
+  - kind: ServiceAccount
+    name: k7-node-agent
+    namespace: {{ .Values.namespace }}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: k7-node-agent
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/name: k7
+    app.kubernetes.io/component: node-agent
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: k7
+      app.kubernetes.io/component: node-agent
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: k7
+        app.kubernetes.io/component: node-agent
+    spec:
+      serviceAccountName: k7-node-agent
+      automountServiceAccountToken: true
+      {{- if and (eq .Values.driver.name "k7d") .Values.k7d.enabled }}
+      # Only nodes where the k7d installer has finished.
+      nodeSelector:
+        katakate.org/k7d-ready: "true"
+      {{- else }}
+      {{- with .Values.nodeAgent.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- end }}
+      tolerations:
+        {{- if .Values.k7d.enabled }}
+        {{- with .Values.k7d.tolerations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- end }}
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+        - key: node-role.kubernetes.io/master
+          operator: Exists
+          effect: NoSchedule
+      securityContext:
+        {{- if ne .Values.driver.name "k7d" }}
+        runAsNonRoot: true
+        {{- end }}
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        {{- if eq .Values.driver.name "k7d" }}
+        supplementalGroups:
+          {{- with .Values.driver.k7dSocketGroup }}
+          - {{ . }}
+          {{- end }}
+          - 65532
+        {{- end }}
+        {{- if eq .Values.driver.name "k7d" }}
+        # With SELinux, a confined container cannot open the k7d socket.
+        seLinuxOptions:
+          type: spc_t
+        {{- end }}
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: node-agent
+          image: "{{ required "image.repository" .Values.image.repository }}:{{ required "image.tag" .Values.image.tag }}"
+          imagePullPolicy: {{ required "image.pullPolicy" .Values.image.pullPolicy }}
+          command: ["/node-agent"]
+          args:
+            - --node-name=$(NODE_NAME)
+            - --cluster-name={{ required "clusterName" .Values.clusterName }}
+            - --driver-socket={{ required "driver.socketPath" .Values.driver.socketPath }}
+            - --driver-dial-timeout={{ required "nodeAgent.driverDialTimeout" .Values.nodeAgent.driverDialTimeout }}
+            - --sync-interval={{ required "nodeAgent.syncInterval" .Values.nodeAgent.syncInterval }}
+            - --health-probe-bind-address={{ $agentHealth }}
+            - --usage-sample-interval={{ required "nodeAgent.usageSampleInterval" .Values.nodeAgent.usageSampleInterval }}
+            - --usage-spool-dir=/run/k7/usage-spool
+            - --usage-sink-url={{ $sinkURL }}
+            - --usage-sink-timeout={{ required "nodeAgent.usageSinkTimeout" .Values.nodeAgent.usageSinkTimeout }}
+            {{- if $batch }}
+            - --usage-sink-batch
+            - --usage-headers-file=/etc/k7/metering-headers
+            - --usage-headers-key={{ $headersKey }}
+            {{- end }}
+            - --data-root=/var/lib/k7/staging
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          ports:
+            - name: agent-health
+              containerPort: {{ $agentPort }}
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: agent-health
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: agent-health
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: {{ .Values.nodeAgent.resources.requests.cpu | quote }}
+              memory: {{ .Values.nodeAgent.resources.requests.memory | quote }}
+            limits:
+              cpu: {{ .Values.nodeAgent.resources.limits.cpu | quote }}
+              memory: {{ .Values.nodeAgent.resources.limits.memory | quote }}
+          volumeMounts:
+            - name: driver-socket
+              mountPath: /run/k7
+            {{- if $batch }}
+            - name: metering-headers
+              mountPath: /etc/k7/metering-headers
+              readOnly: true
+            {{- end }}
+            - name: staging
+              mountPath: {{ $stagingMount }}
+        {{ if eq .Values.driver.name "fake" }}
+        - name: fake-driver
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/fake-driver"]
+          args:
+            - --socket={{ .Values.driver.socketPath }}
+            - --health-bind-address={{ $driverHealth }}
+            - --runtime-class={{ required "driver.runtimeClass" .Values.driver.runtimeClass }}
+            - --cpu-pool={{ required "driver.cpuPool" .Values.driver.cpuPool }}
+            - --node-name=$(NODE_NAME)
+            - --capabilities={{ $caps }}
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          ports:
+            - name: driver-health
+              containerPort: {{ $driverPort }}
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: driver-health
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: driver-health
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: {{ .Values.driver.resources.requests.cpu | quote }}
+              memory: {{ .Values.driver.resources.requests.memory | quote }}
+            limits:
+              cpu: {{ .Values.driver.resources.limits.cpu | quote }}
+              memory: {{ .Values.driver.resources.limits.memory | quote }}
+          volumeMounts:
+            - name: driver-socket
+              mountPath: /run/k7
+            - name: staging
+              mountPath: {{ $stagingMount }}
+        {{ else if eq .Values.driver.name "k7d" }}
+        - name: k7d-driver
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/k7d-driver"]
+          args:
+            - --socket={{ .Values.driver.socketPath }}
+            - --k7d-socket=/run/k7d/k7d.sock
+            - --health-bind-address={{ $driverHealth }}
+            - --runtime-class={{ required "driver.runtimeClass" .Values.driver.runtimeClass }}
+            - --k7d-backend={{ required "driver.k7dBackend is the k7d backend kind behind driver.runtimeClass" $backend }}
+            - --cpu-pool={{ required "driver.cpuPool" .Values.driver.cpuPool }}
+            - --k7d-export-root=/var/lib/k7d/exports
+            - --cri-state-dir={{ join "," $criDirs }}
+            - --node-name=$(NODE_NAME)
+            {{- with .Values.objectStorage }}
+            {{- if .endpoint }}
+            - >-
+              --object-storage=--target s3 --endpoint {{ .endpoint }} --region {{ .region }}
+              --bucket {{ .bucket }} --prefix {{ .prefix }}
+              --access-key-file /etc/k7/object-storage/accessKey
+              --secret-key-file /etc/k7/object-storage/secretKey
+              --hmac-key-file /etc/k7/object-storage/signingKey
+            {{- end }}
+            {{- end }}
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          ports:
+            - name: driver-health
+              containerPort: {{ $driverPort }}
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: driver-health
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: driver-health
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          securityContext:
+            runAsNonRoot: false
+            runAsUser: 0
+            runAsGroup: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+              {{- if not .Values.driver.k7dSocketGroup }}
+              # To join the group that owns the k7d socket on this node.
+              add: ["SETGID"]
+              {{- end }}
+          resources:
+            requests:
+              cpu: {{ .Values.driver.resources.requests.cpu | quote }}
+              memory: {{ .Values.driver.resources.requests.memory | quote }}
+            limits:
+              cpu: {{ .Values.driver.resources.limits.cpu | quote }}
+              memory: {{ .Values.driver.resources.limits.memory | quote }}
+          volumeMounts:
+            - name: driver-socket
+              mountPath: /run/k7
+            - name: staging
+              mountPath: {{ $stagingMount }}
+            - name: k7d-run
+              mountPath: /run/k7d
+              readOnly: true
+            - name: k7d-exports
+              mountPath: /var/lib/k7d/exports
+              readOnly: true
+            {{- if .Values.objectStorage.endpoint }}
+            - name: snapshot-mover
+              mountPath: /k7d-snapshot-mover
+              readOnly: true
+            - name: object-storage
+              mountPath: /etc/k7/object-storage
+              readOnly: true
+            {{- end }}
+            {{- range $i, $dir := $criDirs }}
+            - name: cri-state-{{ $i }}
+              mountPath: {{ $dir }}
+              readOnly: true
+            {{- end }}
+        {{ end }}
+      {{ if eq .Values.driver.name "k7d" }}
+      initContainers:
+        - name: prepare-staging
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/k7d-driver", "prepare-staging", "/var/lib/k7/staging"]
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: staging
+              mountPath: {{ $stagingMount }}
+      {{ end }}
+      volumes:
+        - name: driver-socket
+          emptyDir: {}
+        {{- if $batch }}
+        - name: metering-headers
+          secret:
+            secretName: k7-metering-headers
+        {{- end }}
+        - name: staging
+        {{ if eq .Values.driver.name "k7d" }}
+          hostPath:
+            path: /var/lib/k7/staging
+            type: DirectoryOrCreate
+        {{ else }}
+          emptyDir: {}
+        {{ end }}
+        {{ if eq .Values.driver.name "k7d" }}
+        # The folder, because k7d makes a new socket at every start.
+        - name: k7d-run
+          hostPath:
+            path: /run/k7d
+            type: Directory
+        - name: k7d-exports
+          hostPath:
+            path: /var/lib/k7d/exports
+            type: DirectoryOrCreate
+        {{- if .Values.objectStorage.endpoint }}
+        # k7d installs this program.
+        - name: snapshot-mover
+          hostPath:
+            path: /usr/local/bin/k7d-snapshot-mover
+            type: File
+        - name: object-storage
+          secret:
+            secretName: {{ .Values.objectStorage.secretName }}
+            defaultMode: 0440
+        {{- end }}
+        {{- range $i, $dir := $criDirs }}
+        - name: cri-state-{{ $i }}
+          hostPath:
+            path: {{ $dir }}
+            type: DirectoryOrCreate
+        {{- end }}
+        {{ end }}

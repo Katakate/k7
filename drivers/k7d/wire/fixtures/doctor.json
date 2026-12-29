@@ -1,0 +1,19 @@
+{
+  "read_only": true,
+  "request": {
+    "op": "doctor"
+  },
+  "reply": {
+    "status": "doctor",
+    "kvm": true,
+    "vhost_vsock": true,
+    "tun": true,
+    "cgroup_v2": true,
+    "ok": true,
+    "fc_fork_mode": "diff",
+    "ksm_run": 0,
+    "details": [
+      "ok kvm"
+    ]
+  }
+}

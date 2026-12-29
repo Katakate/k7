@@ -1,0 +1,21 @@
+annotations:
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/prerelease: "false"
+apiVersion: v2
+appVersion: 0.12.0
+description: Turn cluster nodes into k7d nodes with no manual host steps
+home: https://k7d.org/k7d
+keywords:
+- kubernetes
+- kvm
+- microvm
+- runtime
+kubeVersion: '>=1.27.0-0'
+maintainers:
+- email: gkatakate@users.noreply.github.com
+  name: Gary Bécigneul
+name: k7d
+sources:
+- https://github.com/Katakate/k7d
+type: application
+version: 0.12.0

@@ -1,0 +1,17 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "warp_clock",
+    "cluster_id": "cluster-1",
+    "delta_ms": 90000
+  },
+  "reply": {
+    "status": "warped",
+    "cluster_id": "cluster-1",
+    "vm_ids": [
+      "vm-1"
+    ],
+    "delta_ms": 90000,
+    "latency_ns": 1000
+  }
+}

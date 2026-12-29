@@ -1,0 +1,13 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "tree_auto_evict",
+    "tree_id": "tree-1"
+  },
+  "reply": {
+    "status": "tree_evicted",
+    "evicted": [
+      "child"
+    ]
+  }
+}

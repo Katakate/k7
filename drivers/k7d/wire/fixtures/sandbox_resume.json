@@ -1,0 +1,14 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "sandbox_resume",
+    "sandbox_id": null,
+    "pod_uid": "pod-uid-1"
+  },
+  "reply": {
+    "status": "sandbox_state",
+    "sandbox_id": "sandbox-1",
+    "vm_id": "vm-1",
+    "frozen": false
+  }
+}

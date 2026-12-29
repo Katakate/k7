@@ -1,0 +1,23 @@
+{
+  "read_only": true,
+  "request": {
+    "op": "list_vms"
+  },
+  "reply": {
+    "status": "vm_list",
+    "vms": [
+      {
+        "vm_id": "vm-1",
+        "guest_cid": 42,
+        "state": "running",
+        "sandbox_id": "sandbox-1",
+        "backend": "firecracker",
+        "jail": {
+          "pid": 100,
+          "uid": 12345,
+          "chroot": "/srv/jail/vm-1"
+        }
+      }
+    ]
+  }
+}

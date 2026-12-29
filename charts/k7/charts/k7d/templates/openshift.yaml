@@ -1,0 +1,17 @@
+{{- if and .Values.enabled (.Capabilities.APIVersions.Has "security.openshift.io/v1") }}
+# The installer changes the host, so it needs the privileged SCC.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "k7d.installer" . }}-scc
+  labels:
+    {{- include "k7d.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:openshift:scc:privileged
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "k7d.installer" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

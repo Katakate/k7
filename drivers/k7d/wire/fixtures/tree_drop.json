@@ -1,0 +1,10 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "tree_drop",
+    "tree_id": "tree-1"
+  },
+  "reply": {
+    "status": "ok"
+  }
+}

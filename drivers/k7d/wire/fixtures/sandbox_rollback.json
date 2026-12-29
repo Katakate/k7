@@ -1,0 +1,21 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "sandbox_rollback",
+    "sandbox_id": "sandbox-1",
+    "pod_uid": null,
+    "snapshot_id": "snap-0123456789abcdef"
+  },
+  "reply": {
+    "status": "sandbox_rolled_back",
+    "sandbox_id": "sandbox-1",
+    "vm_id": "vm-1",
+    "snapshot_id": "snap-0123456789abcdef",
+    "guest_cid": 42,
+    "agent_endpoint": {
+      "vsock": {
+        "cid": 42
+      }
+    }
+  }
+}

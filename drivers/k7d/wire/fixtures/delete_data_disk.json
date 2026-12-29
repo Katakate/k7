@@ -1,0 +1,10 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "delete_data_disk",
+    "id": "data-1"
+  },
+  "reply": {
+    "status": "ok"
+  }
+}

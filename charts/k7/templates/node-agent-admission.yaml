@@ -1,0 +1,116 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: k7-node-agent-node-write
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        resources: ["nodes"]
+  matchConditions:
+    - name: node-agent
+      expression: 'request.userInfo.username == "system:serviceaccount:{{ required "namespace" .Values.namespace }}:k7-node-agent"'
+  validations:
+    - expression: "false"
+      message: "the node agent cannot write nodes"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: k7-node-agent-node-write
+spec:
+  policyName: k7-node-agent-node-write
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: k7-node-agent-pod-write
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: node-agent
+      expression: 'request.userInfo.username == "system:serviceaccount:{{ required "namespace" .Values.namespace }}:k7-node-agent"'
+  validations:
+    - expression: 'request.operation == "UPDATE"'
+      message: "the node agent cannot create or delete pods"
+    - expression: '"authentication.kubernetes.io/node-name" in request.userInfo.extra && request.userInfo.extra["authentication.kubernetes.io/node-name"][0] == object.spec.nodeName'
+      message: "the node agent can only write a pod on its own node"
+    - expression: 'has(object.metadata.labels) && object.metadata.labels["app.kubernetes.io/component"] == "node-agent"'
+      message: "the node agent can only write its own pod"
+    - expression: "object.spec == oldObject.spec && object.metadata.labels == oldObject.metadata.labels"
+      message: "the node agent cannot change a pod spec or labels"
+    - expression: '(!has(oldObject.metadata.annotations) && has(object.metadata.annotations) && object.metadata.annotations.size() == 1 && "k7.katakate.org/capabilities" in object.metadata.annotations) || (has(oldObject.metadata.annotations) && has(object.metadata.annotations) && object.metadata.annotations.all(k, k == "k7.katakate.org/capabilities" || (k in oldObject.metadata.annotations && object.metadata.annotations[k] == oldObject.metadata.annotations[k])) && oldObject.metadata.annotations.all(k, k in object.metadata.annotations))'
+      message: "the node agent may only write its capability report"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: k7-node-agent-pod-write
+spec:
+  policyName: k7-node-agent-pod-write
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: k7-node-agent-task-write
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["k7.katakate.org"]
+        apiVersions: ["v1alpha1"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        resources: ["nodetasks", "nodetasks/status"]
+  matchConditions:
+    - name: node-agent
+      expression: 'request.userInfo.username == "system:serviceaccount:{{ required "namespace" .Values.namespace }}:k7-node-agent"'
+  validations:
+    - expression: 'request.operation == "UPDATE" && request.subResource == "status"'
+      message: "the node agent can only update a node task status"
+    - expression: '"authentication.kubernetes.io/node-name" in request.userInfo.extra && request.userInfo.extra["authentication.kubernetes.io/node-name"][0] == object.spec.nodeName'
+      message: "the node agent can only update a task for its own node"
+    - expression: 'request.operation != "UPDATE" || object.spec == oldObject.spec'
+      message: "the node agent cannot change a node task spec"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: k7-node-agent-task-write
+spec:
+  policyName: k7-node-agent-task-write
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: k7-nodetask-create
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["k7.katakate.org"]
+        apiVersions: ["v1alpha1"]
+        operations: ["CREATE"]
+        resources: ["nodetasks"]
+  validations:
+    - expression: 'request.userInfo.username == "system:serviceaccount:{{ required "namespace" .Values.namespace }}:k7-controller"'
+      message: "only the controller can create a node task"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: k7-nodetask-create
+spec:
+  policyName: k7-nodetask-create
+  validationActions: [Deny]

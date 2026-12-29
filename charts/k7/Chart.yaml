@@ -1,0 +1,16 @@
+apiVersion: v2
+name: k7
+description: Controller and node agent that add pause, snapshot, fork, replication, export, egress, usage, and groups to sandboxes. A SandboxGroup forks as one cut.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.30.0-0"
+dependencies:
+  # Both charts are directories in charts/. Neither has a repository.
+  - name: k7d
+    version: "0.12.0"
+    condition: k7d.enabled
+  - name: agent-sandbox
+    alias: agentSandbox
+    version: "1.0.12"
+    condition: agentSandbox.enabled

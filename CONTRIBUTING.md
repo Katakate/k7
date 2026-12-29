@@ -1,71 +1,37 @@
-# Contributing to K7
+# Contributing to k7
 
-Thanks for your interest in contributing.
+This branch is k7 v1, the Go control plane. k7d is the runtime component of the same project. The 0.x Python tree lives on `main`.
 
-K7 stays lean on purpose:
+This project uses the [Contributor Covenant, version 2.1](CODE_OF_CONDUCT.md).
 
-- Infra is a single Ansible playbook (`src/k7/deploy/`)
-- CLI (Typer) and API (FastAPI) both wrap the same `core` module
-- Tooling: **uv**, **ruff**, **ty**, **pytest**
+## Developer Certificate of Origin
 
-## Project direction
+A `Signed-off-by` trailer certifies the [Developer Certificate of Origin](https://developercertificate.org/), version 1.1. It is a statement by a person that they have the right to submit the change. `git commit -s` adds the trailer for the identity in `git config`.
 
-See [`ROADMAP.md`](ROADMAP.md) for priorities. Near-term focus is the
-public release pipeline (PPA / GHCR / PyPI) after `Katakate/k7d` is
-published.
+The trailer counts only when the email is one of these:
 
-## Repo layout
+- an email in the maintainer table in [MAINTAINERS.md](MAINTAINERS.md)
+- the no-reply address of a GitHub user account, `login@users.noreply.github.com` or `id+login@users.noreply.github.com`
 
-- `src/k7/` — CLI, core, API, Ansible playbook
-- `src/k7_sdk/` — Python SDK (PyPI: **`k7-sdk`**)
-- `src/katakate/` — deprecated import shim → `k7_sdk`
-- `tests/` — unit + integration
-- `utils/` — helper scripts
-- `docs/BACKENDS.md` — backend comparison (full docs: https://docs.katakate.org)
+A no-reply address containing `[bot]` does not count. Any other email does not count.
 
-## Packaging
+CI runs `hack/check-dco.sh` on pull requests and on pushes to `v1`. A pull request fails while no certifying trailer appears on its commits or in its description. A push to `v1` fails unless every new commit carries its own certifying trailer. Commits already on `v1` are not rewritten.
 
-- Root packaging (`setup.py`) builds the **`k7-sdk`** wheel for PyPI.
-- CLI / playbook assets ship via the Debian package / install path, not
-  the PyPI SDK package.
+The project lands pull requests by squash. A merge commit on `v1` fails the check. The person who squash-merges writes their own `Signed-off-by` into the squash commit message after reviewing the pull request. That trailer is the certification that lands. A trailer that is neither of those is not that certification.
 
-## Code style
+## Checks
 
-- Python: PEP 8, explicit types on public APIs, early returns
-- Lint / format with Ruff via uv:
-
-```bash
-uv run ruff check src/ tests/
-uv run ruff format src/ tests/
-# or: make lint
+```sh
+make check
+make test-e2e
 ```
 
-Typecheck: `make typecheck`. Unit tests: `make test`.
+`make check` runs lint, `go vet`, unit tests, `helm lint`, and `hack/loc.sh`. Do not commit with those failing. The kind test is `make test-e2e`.
 
-## Fast CLI iteration (`dev.sh`)
+Versions are pinned in `hack/versions.env`. Generated protobuf and CRDs are committed. Regenerate with `make generate` and review the diff.
 
-Avoid `make build && make install` while hacking the CLI:
+## Scope
 
-```bash
-./src/k7/cli/dev.sh --help
-./src/k7/cli/dev.sh list
-./src/k7/cli/dev.sh create --name test --image alpine:latest
-```
+Send a pull request to the default branch. One pull request does one thing.
 
-Same flags as the installed `k7` binary. For playbook / core / API
-changes, escalate: `dev.sh` → `make test-integration-remote` →
-`make build && make install` on a Linux node. Stack targets Linux x86;
-do not deploy or run the full stack on macOS ARM.
-
-## Releases
-
-- Keep versions aligned in `src/k7/__init__.py`, `src/k7_sdk/__init__.py`,
-  `setup.py`, `pyproject.toml`, and `debian/changelog`
-- Tag `vX.Y.Z` once the public release pipeline is live
-- See [`CHANGELOG.md`](CHANGELOG.md)
-
-## Reporting issues
-
-Include steps, expected vs actual, logs, and environment (OS, arch,
-backend: `kfd` / `kql` / `k7d`, single- vs multi-node). Security reports:
-see [`SECURITY.md`](SECURITY.md).
+Errors stay loud. Do not add a default that hides a missing flag, a missing profile, or a driver the process cannot run.

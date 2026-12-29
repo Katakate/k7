@@ -1,0 +1,163 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: sandboxsnapshots.k7.katakate.org
+spec:
+  group: k7.katakate.org
+  names:
+    kind: SandboxSnapshot
+    listKind: SandboxSnapshotList
+    plural: sandboxsnapshots
+    singular: sandboxsnapshot
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: SandboxSnapshot is a point-in-time capture of one sandbox.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: SandboxSnapshotSpec requests a snapshot of one sandbox.
+            properties:
+              export:
+                description: export also pushes the bundle to the class's store when
+                  true.
+                type: boolean
+              nodeName:
+                description: |-
+                  nodeName is the node the controller assigned this snapshot to.
+                  It copies SandboxRuntime.spec.nodeName. The node agent never writes it.
+                minLength: 1
+                type: string
+              purpose:
+                description: Purpose is set on a snapshot that k7 takes to suspend or
+                  to fork a sandbox.
+                enum:
+                - Suspend
+                - Fork
+                type: string
+              snapshotClassName:
+                description: snapshotClassName names a cluster-scoped SnapshotClass.
+                minLength: 1
+                type: string
+              source:
+                description: source names the sandbox to snapshot, in this namespace.
+                properties:
+                  sandboxRef:
+                    description: sandboxRef is the source sandbox in this namespace.
+                    properties:
+                      name:
+                        default: ""
+                        description: |-
+                          Name of the referent.
+                          This field is effectively required, but due to backwards compatibility is
+                          allowed to be empty. Instances of this type with an empty value here are
+                          almost certainly wrong.
+                          More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names
+                        type: string
+                    type: object
+                    x-kubernetes-map-type: atomic
+                required:
+                - sandboxRef
+                type: object
+              ttl:
+                description: ttl deletes the snapshot after this duration once it
+                  is Ready.
+                type: string
+            required:
+            - snapshotClassName
+            - source
+            type: object
+          status:
+            description: SandboxSnapshotStatus is the observed snapshot.
+            properties:
+              availableOn:
+                description: availableOn lists nodes that hold a local copy.
+                items:
+                  type: string
+                type: array
+                x-kubernetes-list-type: set
+              contentDigest:
+                description: contentDigest is the sha256 digest of the snapshot content.
+                type: string
+              cpuPool:
+                description: cpuPool is the CPU pool the snapshot can restore onto.
+                type: string
+              diskBytes:
+                description: diskBytes is the disk captured in the snapshot.
+                format: int64
+                type: integer
+              exported:
+                description: exported is set when the bundle was pushed to the class's
+                  store.
+                properties:
+                  at:
+                    description: at is when the export finished.
+                    format: date-time
+                    type: string
+                  location:
+                    description: location is the store URL, such as s3://bucket/key.
+                    minLength: 1
+                    type: string
+                required:
+                - at
+                - location
+                type: object
+              keyframeID:
+                description: keyframeID is the driver keyframe id.
+                type: string
+              memoryBytes:
+                description: memoryBytes is the guest memory captured in the snapshot.
+                format: int64
+                type: integer
+              message:
+                description: message explains a Failed phase.
+                type: string
+              phase:
+                description: phase is Pending, Ready, Failed, or Deleting.
+                enum:
+                - Pending
+                - Ready
+                - Failed
+                - Deleting
+                type: string
+              readyAt:
+                description: readyAt is when phase became Ready. TTL is measured from
+                  this time.
+                format: date-time
+                type: string
+            type: object
+        type: object
+    selectableFields:
+    - jsonPath: .spec.nodeName
+    served: true
+    storage: true
+    subresources:
+      status: {}

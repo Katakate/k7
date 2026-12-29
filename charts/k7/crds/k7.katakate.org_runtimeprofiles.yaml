@@ -1,0 +1,99 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: runtimeprofiles.k7.katakate.org
+spec:
+  group: k7.katakate.org
+  names:
+    kind: RuntimeProfile
+    listKind: RuntimeProfileList
+    plural: runtimeprofiles
+    singular: runtimeprofile
+  scope: Cluster
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.driver
+      name: Driver
+      type: string
+    - jsonPath: .spec.memorySharing
+      name: MemorySharing
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          RuntimeProfile is operator policy for one runtime class.
+          metadata.name is the runtimeClassName.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              RuntimeProfileSpec is operator policy for one runtime class.
+              The object's name is the runtime class name.
+            properties:
+              defaultSnapshotClass:
+                description: |-
+                  defaultSnapshotClass names the SnapshotClass used when a snapshot
+                  does not set one.
+                type: string
+              driver:
+                description: driver is the driver that serves this runtime class.
+                minLength: 1
+                type: string
+              memorySharing:
+                default: Namespace
+                description: |-
+                  memorySharing is None, Namespace, or Cluster.
+                  Namespace is the API default, written on the CRD, not applied by the controller.
+                enum:
+                - None
+                - Namespace
+                - Cluster
+                type: string
+              requirePostFork:
+                description: |-
+                  requirePostFork lists fix-ups every fork of this runtime class must apply.
+                  Each entry is one of the four PostForkFixup names.
+                items:
+                  description: PostForkFixup is one guest fix-up a RuntimeProfile
+                    can require.
+                  enum:
+                  - reseedRNG
+                  - regenerateMachineID
+                  - regenerateSSHHostKeys
+                  - hook
+                  maxLength: 32
+                  minLength: 1
+                  type: string
+                maxItems: 4
+                type: array
+                x-kubernetes-list-type: set
+            required:
+            - driver
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources: {}

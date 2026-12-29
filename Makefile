@@ -1,86 +1,54 @@
-SHELL := /bin/bash
-.SHELLFLAGS := -eu -o pipefail -c
+.PHONY: tools generate lint lint-shell typecheck test test-chart loc check test-e2e test-real-node test-two-node verify-generate
 
-# Use sudo only when needed
-SUDO := $(shell command -v sudo >/dev/null 2>&1 && [ "$$(id -u)" -ne 0 ] && echo sudo)
+BIN := $(CURDIR)/.tools
+export PATH := $(BIN)/go/bin:$(BIN):$(PATH)
 
-# Explicit scripts (no fallbacks)
-BUILD_SCRIPT := src/k7/cli/build.sh
-INSTALL_SCRIPT := src/k7/cli/install.sh
+tools:
+	bash hack/install-tools.sh
 
-# All shell scripts for linting
-SH_FILES := $(shell find src/ utils/ deploy/ rootfs-build/ -name '*.sh' 2>/dev/null)
-# Ansible playbooks
-ANSIBLE_PLAYBOOKS := src/k7/deploy/k7-install-node.yaml src/k7/deploy/k7-node-cleanup.yaml
+generate: tools
+	protoc \
+	  -I proto \
+	  -I $(BIN)/protoc-dist/include \
+	  --go_out=. --go_opt=module=github.com/Katakate/k7 \
+	  --go-grpc_out=. --go-grpc_opt=module=github.com/Katakate/k7 \
+	  proto/driver/v1alpha1/driver.proto
+	controller-gen object:headerFile=hack/boilerplate.go.txt paths=./api/...
+	controller-gen crd paths=./api/... output:crd:dir=charts/k7/crds
+	gofmt -w api internal cmd drivers
 
-.PHONY: help build install uninstall api-build-local node-installer-image \
-        lint lint-shell lint-ansible typecheck test test-integration test-integration-remote rsync-all check
+verify-generate: generate
+	git diff --exit-code -- api internal charts/k7/crds proto
 
-help: ## Show this help message
-	@echo "Available targets:"
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
+lint: tools
+	golangci-lint run ./...
 
-build: ## Build the k7 CLI and API into .deb package
-	@echo "Running: $(BUILD_SCRIPT)"
-	@$(SHELL) "$(BUILD_SCRIPT)"
+lint-shell: tools
+	shellcheck -S warning hack/*.sh check/*.sh test/e2e/*.sh
+	@for f in hack/*.sh check/*.sh charts/k7/charts/k7d/scripts/*.sh test/e2e/*.sh; do bash -n "$$f"; done
 
-install: ## Install the k7 CLI from built .deb package
-	@echo "Running: $(INSTALL_SCRIPT)"
-	@$(SHELL) "$(INSTALL_SCRIPT)"
-	@command -v k7 >/dev/null 2>&1 && echo "Installed: $$(command -v k7)" || true
+typecheck:
+	go vet ./...
 
-uninstall: ## Uninstall the k7 CLI
-	@echo "Running: $(INSTALL_SCRIPT) uninstall"
-	@$(SHELL) "$(INSTALL_SCRIPT)" uninstall
-	@echo "k7 uninstalled"
+test:
+	go test ./...
 
-api-build-local: ## Build the API container locally (dev tag)
-	@echo "Building local API image: k7-api:dev"
-	docker build -f src/k7/api/Dockerfile.api -t k7-api:dev .
+test-chart: tools
+	bash hack/render-chart.sh
+	bash hack/test-node-installer.sh
 
-NODE_INSTALLER_IMAGE = ghcr.io/katakate/k7-node-installer:$(shell grep -Po '__version__\s*=\s*"\K[^"]+' src/k7/__init__.py)
-node-installer-image: ## Build the k7-node-installer image (on a Linux x86 node)
-	docker build -f src/k7/deploy/node_installer/Dockerfile -t $(NODE_INSTALLER_IMAGE) .
+loc:
+	bash hack/loc.sh
 
-# ── Lint ──────────────────────────────────────────────────────────
-lint: ## Lint & format-check Python code (ruff)
-	uv run ruff check src/ tests/
-	uv run ruff format --check src/ tests/
+check: lint lint-shell typecheck test test-chart loc
 
-lint-shell: ## Lint shell scripts (bash -n + shellcheck)
-	@echo "==> bash -n syntax check"
-	@for f in $(SH_FILES); do bash -n "$$f" || exit 1; done
-	@echo "==> shellcheck"
-	shellcheck -S warning $(SH_FILES)
+test-e2e: tools
+	bash test/e2e/kind.sh
 
-lint-ansible: ## Lint Ansible playbooks (ansible-lint)
-	uv run ansible-lint --profile basic $(ANSIBLE_PLAYBOOKS)
+# Optional K7D=<k7d commit>; default is the commit recorded in hack/real-node-lane.sh.
+test-real-node: tools
+	bash hack/real-node-lane.sh $(K7D)
 
-# ── Typecheck ─────────────────────────────────────────────────────
-typecheck: ## Type-check Python code (ty)
-	uv run ty check src/k7
-
-# ── Test ──────────────────────────────────────────────────────────
-test: ## Run unit tests (pytest, excludes integration)
-	uv run pytest
-
-test-integration: ## Run integration tests (requires live k7 node)
-	uv run pytest -m integration
-
-test-integration-remote: ## Run integration tests on remote k7 node via SSH (set K7_NODE_IP)
-	@echo "Run integration tests on the node itself: rsync this repo there, then 'make test-integration'." >&2; exit 1
-
-rsync-all: ## Rsync repo to all nodes (K7_NODE_IPS=ip1,ip2,ip3)
-	@IFS=',' read -ra IPS <<< "$${K7_NODE_IPS:-$${K7_NODE_IP:?set K7_NODE_IP or K7_NODE_IPS}}"; \
-	for ip in "$${IPS[@]}"; do \
-		echo "==> Syncing to $${K7_NODE_USER:-root}@$$ip"; \
-		rsync -az --delete \
-			--exclude .venv --exclude .git --exclude __pycache__ \
-			--exclude '*.pyc' --exclude .ruff_cache --exclude .pytest_cache \
-			--exclude .mypy_cache --exclude .coverage \
-			-e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -i $${SSH_PRIVKEY:-$$HOME/.ssh/id_ed25519}" \
-			./ "$${K7_NODE_USER:-root}@$$ip:/root/k7/"; \
-	done
-
-# ── Combined ──────────────────────────────────────────────────────
-check: lint lint-shell lint-ansible typecheck test ## Run all lints + typecheck + unit tests
+# Optional K7D=<k7d commit>; suspend on the first K7_NODE_IPS address, resume on the second.
+test-two-node: tools
+	bash hack/two-node-suspend.sh $(K7D)

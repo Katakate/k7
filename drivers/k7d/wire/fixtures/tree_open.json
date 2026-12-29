@@ -1,0 +1,40 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "tree_open",
+    "tree_id": "tree-1"
+  },
+  "reply": {
+    "status": "tree_opened",
+    "tree_id": "tree-1",
+    "root_id": "root",
+    "nodes": [
+      {
+        "id": "root",
+        "parent": null,
+        "children": [
+          "child"
+        ],
+        "state": "live",
+        "dirty_page_count": 0,
+        "has_base_snapshot": true,
+        "label": "root",
+        "created_at_unix": 1700000000,
+        "last_active_at_unix": 1700000100,
+        "protected": false,
+        "kind": "vm",
+        "vm_count": 1,
+        "parked_disk_dirs": [],
+        "auto_suspended": false,
+        "base_identity": 1,
+        "retained_keyframes": [
+          {
+            "identity": 1,
+            "disk_bytes": 4096
+          }
+        ],
+        "base_disk_bytes": 4096
+      }
+    ]
+  }
+}

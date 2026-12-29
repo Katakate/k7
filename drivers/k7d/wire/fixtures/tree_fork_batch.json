@@ -1,0 +1,41 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "tree_fork_batch",
+    "tree_id": "tree-1",
+    "source_id": "root",
+    "labels": [
+      "a",
+      "b"
+    ],
+    "dilation": null,
+    "dilation_policy": null,
+    "dilation_config": null
+  },
+  "reply": {
+    "status": "tree_fork_batch",
+    "forks": [
+      {
+        "node_id": "a",
+        "guest_cids": [
+          43
+        ],
+        "agent_endpoints": [
+          {
+            "vsock": {
+              "cid": 43
+            }
+          }
+        ],
+        "fork_memory_full_copy": [
+          false
+        ],
+        "latency_ns": 2000,
+        "dilation": 1,
+        "pause_skew_ns": null
+      }
+    ],
+    "latency_ns": 2000,
+    "pause_skew_ns": null
+  }
+}

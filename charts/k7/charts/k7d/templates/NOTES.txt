@@ -1,0 +1,16 @@
+{{- if .Values.enabled }}
+k7d installs onto every node that nodeSelector, affinity and tolerations select
+and that has /dev/kvm. Wait for the ready label:
+
+  kubectl get nodes -L {{ .Values.readyLabel.key }}
+  kubectl -n {{ .Release.Namespace }} rollout status ds/{{ include "k7d.installer" . }}
+
+RuntimeClasses k7 and k7-fc schedule only onto {{ .Values.readyLabel.key }}={{ .Values.readyLabel.value }}.
+
+The installer runs `k7d doctor` on the host, installs release {{ .Values.release.version }}, and configures containerd or CRI-O. An upgrade runs `k7d upgrade-checkpoint` before the daemon restarts. Uninstall restores the node once no k7 or k7-fc pod is left on it.
+
+Package for an OCI registry (this chart does not push):
+
+  helm package charts/k7d
+  helm push k7d-{{ .Chart.Version }}.tgz oci://<registry>/charts
+{{- end }}

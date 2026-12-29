@@ -1,0 +1,29 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "tree_rollback",
+    "tree_id": "tree-1",
+    "node_id": "root",
+    "label": "rolled"
+  },
+  "reply": {
+    "status": "tree_forked",
+    "node_id": "child",
+    "guest_cids": [
+      43
+    ],
+    "agent_endpoints": [
+      {
+        "vsock": {
+          "cid": 43
+        }
+      }
+    ],
+    "fork_memory_full_copy": [
+      false
+    ],
+    "latency_ns": 1000,
+    "dilation": 1,
+    "pause_skew_ns": null
+  }
+}

@@ -1,0 +1,11 @@
+# k7 alone, with the in-memory fake driver. No microVMs, nothing on the nodes.
+createNamespace: true
+agentSandbox:
+  enabled: false
+k7d:
+  enabled: false
+defaults:
+  create: false
+driver:
+  name: fake
+  cpuPool: fake

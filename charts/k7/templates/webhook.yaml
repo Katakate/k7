@@ -1,0 +1,157 @@
+{{- $dns := printf "k7-webhook.%s.svc" (required "namespace" .Values.namespace) }}
+{{- $crt := "" }}
+{{- $key := "" }}
+{{- $ca := "" }}
+{{- $existing := lookup "v1" "Secret" .Values.namespace "k7-webhook-cert" }}
+{{- if $existing }}
+{{- $crt = index $existing.data "tls.crt" }}
+{{- $key = index $existing.data "tls.key" }}
+{{- $ca = index $existing.data "ca.crt" }}
+{{- else }}
+{{- $caObj := genCA "k7-suspend-ca" 3650 }}
+{{- $cert := genSignedCert $dns nil (list $dns (printf "%s.cluster.local" $dns)) 3650 $caObj }}
+{{- $crt = b64enc $cert.Cert }}
+{{- $key = b64enc $cert.Key }}
+{{- $ca = b64enc $caObj.Cert }}
+{{- end }}
+{{- $crt = required "k7-webhook-cert is missing tls.crt" $crt }}
+{{- $key = required "k7-webhook-cert is missing tls.key" $key }}
+{{- $ca = required "k7-webhook-cert is missing ca.crt" $ca }}
+{{- $classes := required "webhook.runtimeClasses" .Values.webhook.runtimeClasses }}
+{{- if lt (len $classes) 1 }}
+{{- fail "webhook.runtimeClasses must list at least one runtime class" }}
+{{- end }}
+{{- $quoted := list }}
+{{- range $classes }}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" .) }}
+{{- fail (printf "webhook runtime class %q is not a DNS label" .) }}
+{{- end }}
+{{- $quoted = append $quoted (printf "%q" .) }}
+{{- end }}
+{{- $runtimeMatch := printf "has(object.spec.podTemplate.spec.runtimeClassName) && object.spec.podTemplate.spec.runtimeClassName in [%s]" (join ", " $quoted) }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: k7-webhook-cert
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/name: k7
+    app.kubernetes.io/component: controller
+type: kubernetes.io/tls
+data:
+  tls.crt: {{ $crt }}
+  tls.key: {{ $key }}
+  ca.crt: {{ $ca }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: k7-webhook
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/name: k7
+    app.kubernetes.io/component: controller
+spec:
+  selector:
+    app.kubernetes.io/name: k7
+    app.kubernetes.io/component: controller
+  ports:
+    - name: https
+      port: 443
+      targetPort: webhook
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: k7-suspend
+  labels:
+    app.kubernetes.io/name: k7
+    app.kubernetes.io/component: controller
+webhooks:
+  - name: suspend.k7.katakate.org
+    failurePolicy: Fail
+    sideEffects: None
+    admissionReviewVersions: ["v1"]
+    timeoutSeconds: 10
+    clientConfig:
+      service:
+        name: k7-webhook
+        namespace: {{ .Values.namespace }}
+        path: /validate-k7-suspend
+        port: 443
+      caBundle: {{ $ca }}
+    rules:
+      - operations: ["UPDATE"]
+        apiGroups: ["agents.x-k8s.io"]
+        apiVersions: ["v1beta1"]
+        resources: ["sandboxes"]
+    # failurePolicy Fail: suspending a Sandbox whose runtime class is one
+    # of webhook.runtimeClasses is denied while every controller pod is
+    # down. Other runtime classes are not sent to this webhook.
+    matchConditions:
+      - name: suspending
+        expression: 'has(object.spec.operatingMode) && object.spec.operatingMode == "Suspended" && (!has(oldObject.spec.operatingMode) || oldObject.spec.operatingMode != "Suspended")'
+      - name: runtime-class
+        expression: 'has(object.spec.podTemplate.spec.runtimeClassName) && object.spec.podTemplate.spec.runtimeClassName != ""'
+      - name: k7-runtime
+        expression: {{ $runtimeMatch | quote }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: k7-start-gate
+  labels:
+    app.kubernetes.io/name: k7
+    app.kubernetes.io/component: controller
+webhooks:
+  - name: start-gate.k7.katakate.org
+    failurePolicy: Fail
+    sideEffects: None
+    admissionReviewVersions: ["v1"]
+    timeoutSeconds: 10
+    clientConfig:
+      service:
+        name: k7-webhook
+        namespace: {{ .Values.namespace }}
+        path: /mutate-k7-start-gate
+        port: 443
+      caBundle: {{ $ca }}
+    rules:
+      - operations: ["CREATE"]
+        apiGroups: ["agents.x-k8s.io"]
+        apiVersions: ["v1beta1"]
+        resources: ["sandboxes"]
+    # failurePolicy Fail: creating a Sandbox whose runtime class is one of
+    # webhook.runtimeClasses is denied while every controller pod is down.
+    # Other runtime classes are not sent to this webhook. The gate has to
+    # be on the object before any other controller can create its pod.
+    matchConditions:
+      - name: k7-runtime
+        expression: {{ $runtimeMatch | quote }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: k7-start-gate
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: start-gated
+      expression: 'has(object.metadata.annotations) && "k7.katakate.org/start-gated" in object.metadata.annotations && object.metadata.annotations["k7.katakate.org/start-gated"] == "true"'
+  validations:
+    - expression: "false"
+      message: "k7 is holding this sandbox until its egress policy is ready"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: k7-start-gate
+spec:
+  policyName: k7-start-gate
+  validationActions: [Deny]

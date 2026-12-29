@@ -1,0 +1,2332 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Request",
+  "description": "A control-plane request.",
+  "oneOf": [
+    {
+      "description": "Liveness check.",
+      "type": "object",
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "ping"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Protocol handshake. A client sends the name and the version it was built for. The daemon accepts `k7d-control` at its version or one below and refuses anything else, naming both versions. Clients that never send `hello` keep working.",
+      "type": "object",
+      "required": [
+        "op",
+        "proto",
+        "version"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "hello"
+          ]
+        },
+        "proto": {
+          "description": "Must be `k7d-control`.",
+          "type": "string"
+        },
+        "version": {
+          "description": "Client protocol version.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    {
+      "description": "What each VMM backend can do on this host.",
+      "type": "object",
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "capabilities"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Create and boot a VM.",
+      "type": "object",
+      "required": [
+        "config",
+        "op"
+      ],
+      "properties": {
+        "config": {
+          "description": "VM parameters.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/VmConfig"
+            }
+          ]
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "create_vm"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Query a VM's state.",
+      "type": "object",
+      "required": [
+        "op",
+        "vm_id"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "vm_status"
+          ]
+        },
+        "vm_id": {
+          "description": "VM identifier from `create_vm`.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Read a VM's accumulated serial console output. Debugging aid: guest kernel messages (OOM kills, panics, fd/thread exhaustion) and the agent's stderr all land on the console, which the daemon buffers in memory — this is the only way to see inside a guest whose vsock agent has stopped answering.",
+      "type": "object",
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "guest_cid": {
+          "description": "Guest vsock CID — also finds live VMs inside snapshot trees (adopted / forked cluster members carry no `vm_id`).",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "dump_serial"
+          ]
+        },
+        "vm_id": {
+          "description": "VM identifier from `create_vm` (daemon-registry VMs).",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "description": "List all VMs the daemon owns.",
+      "type": "object",
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "list_vms"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Shut down and forget a VM.",
+      "type": "object",
+      "required": [
+        "op",
+        "vm_id"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "stop_vm"
+          ]
+        },
+        "vm_id": {
+          "description": "VM identifier from `create_vm`.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Delete a **named persistent** data disk's image.\n\nThe only way a data disk's data goes away: `stop_vm` deliberately retains it. Fails loudly when the image does not exist, or when a live VM still has it attached — unlinking a disk out from under a running guest is CHALLENGES #63's bug with a new name.",
+      "type": "object",
+      "required": [
+        "id",
+        "op"
+      ],
+      "properties": {
+        "id": {
+          "description": "Persistent identity given in `VmConfig.data_disks`.",
+          "type": "string"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "delete_data_disk"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Repoint a running VM's block device at another host file for the image-slot late fill.\n\nFirecracker only, and deliberately so. On the native backend the shim fills the slot's backing file in place, through the very inode the daemon's block backend opened at boot; there is no daemon call because there is nothing for the daemon to do. An out-of-process VMM has its own fd table, so the equivalent is asking it to re-open a path (`PATCH /drives`). Sending this to a native VM is an error, not a no-op — a shim that got the backend wrong must find out here and not from a guest mounting an empty device.",
+      "type": "object",
+      "required": [
+        "device_index",
+        "host_path",
+        "op",
+        "vm_id"
+      ],
+      "properties": {
+        "device_index": {
+          "description": "Position of the device in `VmConfig.block_devices`, i.e. the `i` in the guest's `/dev/vd{a+i}`.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "host_path": {
+          "description": "Host path of the file to serve the device from.",
+          "type": "string"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "update_drive"
+          ]
+        },
+        "vm_id": {
+          "description": "VM identifier from `create_vm`.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Resolve a sandbox to its live VM.",
+      "type": "object",
+      "required": [
+        "op",
+        "sandbox_id"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "lookup_sandbox"
+          ]
+        },
+        "sandbox_id": {
+          "description": "CRI sandbox identity given to `create_vm`.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Like `lookup_sandbox`, but additionally verifies the guest agent still answers over vsock before handing the VM back to a respawned shim. A dead/unresponsive VM is torn down and its record removed; a stale on-disk record (VM died with a previous daemon) is garbage-collected. Both cases return `error`.",
+      "type": "object",
+      "required": [
+        "op",
+        "sandbox_id"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "reattach_sandbox"
+          ]
+        },
+        "sandbox_id": {
+          "description": "CRI sandbox identity given to `create_vm`.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Warm-fork a daemon-owned VM into a new daemon-owned VM. The first fork of a VM prepares it as a fork source — a share-less source is swapped for a restored copy on the **same vsock CID** (the pod's shim caches the CID), echoed back as `source_guest_cid`. Live agent connections to the source still die (fresh vsock backend); clients redial the same CID.\n\nWith `snapshot_id` instead of `vm_id`, the fork is built from a named snapshot (`sandbox_snapshot`), which need not have a live source and may predate this daemon. Exactly one of the two.",
+      "type": "object",
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "dilation": {
+          "description": "Child dilation factor. `None` inherits the source's. `0` is a loud error.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "fork_vm"
+          ]
+        },
+        "pod_namespace": {
+          "description": "Kubernetes namespace of the FORK pod. Stored so a snapshot of the fork still names it after the pod is gone.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pod_netns": {
+          "description": "CNI netns of the FORK pod. A networked source's fork gets its own bridge at the source's `vm_index` (the guest kept that IP/MAC in memory); with this set, the fork's TAP is attached into this netns with pod NAT, so the fork pod's `NetworkPolicy` governs its traffic. A pod-backed fork (`sandbox_id` set) of a pod-attached source must name it.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pod_uid": {
+          "description": "Kubernetes pod UID of the FORK pod, for `sandbox_*` ops addressed by pod.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sandbox_id": {
+          "description": "CRI sandbox identity of the FORK pod, when the fork backs a kubectl pod (`fork-source-*` annotations). The fork is then registered + persisted like a `create_vm`-born sandbox VM, so `lookup_sandbox` / `reattach_sandbox` (and `k7 pause` on the fork) work.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "snapshot_id": {
+          "description": "Named snapshot to fork from instead of a live VM.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "vm_id": {
+          "description": "Source VM identifier from `create_vm`.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Pause a VM (`k7 pause` for the k7d backend): vCPU threads are stopped and joined and device workers parked; guest memory, devices, and the vsock CID are all retained. Idempotent — pausing an already-paused VM is `Ok`.",
+      "type": "object",
+      "required": [
+        "op",
+        "vm_id"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "pause_vm"
+          ]
+        },
+        "vm_id": {
+          "description": "VM identifier from `create_vm`.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Resume a paused VM: the vCPU run loop restarts on the same guest memory and vsock CID. A CFS-capped VM's fresh vCPU threads are re-attached to its CPU cgroup (same invariant as the fork-source prepare swap). Idempotent.",
+      "type": "object",
+      "required": [
+        "op",
+        "vm_id"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "resume_vm"
+          ]
+        },
+        "vm_id": {
+          "description": "VM identifier from `create_vm`.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Take a named snapshot of a pod's VM: pause, write the memory keyframe (incremental onto the previous one when it can) and a reflink clone of every writable disk, resume. The sandbox is named by exactly one of `sandbox_id` / `pod_uid`. Refused for a VM with virtiofs shares (host directories are not captured), a duplicate name, or a snapshot that would go over the per-sandbox or per-node disk budget. A native VM is swapped onto the new keyframe like a fork-source prepare: same CID, but live agent connections (exec, PTY, log streams) die and clients redial. The reply's `sessions_interrupted` is true in that case. Firecracker pauses and resumes the same process, so its sessions stay and the field is false. `if_name_exists: \"return\"` replies with the existing snapshot when the name and labels match, and does not take another one.",
+      "type": "object",
+      "required": [
+        "name",
+        "op"
+      ],
+      "properties": {
+        "if_name_exists": {
+          "description": "Omitted or `\"error\"`: a duplicate name is refused. `\"return\"`: the existing snapshot is the reply when its labels equal `labels`; a name match with different labels is still an error. A retry of a create that already succeeded uses this with the same name and labels.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "labels": {
+          "description": "Free-form labels stored with the snapshot.",
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "description": "Name, unique per sandbox.",
+          "type": "string"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "sandbox_snapshot"
+          ]
+        },
+        "pod_uid": {
+          "description": "Kubernetes pod UID.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sandbox_id": {
+          "description": "CRI sandbox identity.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "description": "List named snapshots, all of them or one sandbox's. Reads the on-disk records, so it also lists snapshots of sandboxes that no longer exist.",
+      "type": "object",
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "sandbox_snapshot_list"
+          ]
+        },
+        "pod_uid": {
+          "description": "Only this pod's snapshots.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sandbox_id": {
+          "description": "Only this CRI sandbox's snapshots.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Delete a named snapshot. Refused while a live VM forked from it maps its keyframe, or while an export hold exists; the error names those users.",
+      "type": "object",
+      "required": [
+        "op",
+        "snapshot_id"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "sandbox_snapshot_delete"
+          ]
+        },
+        "snapshot_id": {
+          "description": "Snapshot to delete.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Hold a named snapshot and write a flattened export view plus the bundle manifest under `/var/lib/k7d/exports/{snapshot_id}/`. No credentials, and the daemon opens no network connection.",
+      "type": "object",
+      "required": [
+        "op",
+        "snapshot_id"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "snapshot_export"
+          ]
+        },
+        "snapshot_id": {
+          "description": "Part A snapshot id.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Re-verify a bundle directory and register the snapshot under its Part A id. Refuses a CPU, kernel, initrd, base-image, or Docker-payload mismatch.",
+      "type": "object",
+      "required": [
+        "dir",
+        "op"
+      ],
+      "properties": {
+        "dir": {
+          "description": "Directory the mover (or `snapshot_export`) wrote.",
+          "type": "string"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "snapshot_import"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Drop the export hold and delete the export view.",
+      "type": "object",
+      "required": [
+        "op",
+        "snapshot_id"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "snapshot_export_release"
+          ]
+        },
+        "snapshot_id": {
+          "description": "Part A snapshot id.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Roll a sandbox back in place to one of its own snapshots: memory, vCPU state and writable disks. The pod keeps its VM id; a native VM keeps its CID, a Firecracker VM gets a new process (the reply carries its endpoint). Live agent connections die and clients redial.",
+      "type": "object",
+      "required": [
+        "op",
+        "snapshot_id"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "sandbox_rollback"
+          ]
+        },
+        "pod_uid": {
+          "description": "Kubernetes pod UID.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sandbox_id": {
+          "description": "CRI sandbox identity.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "snapshot_id": {
+          "description": "Snapshot of that sandbox to roll back to.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "`pause_vm` addressed by sandbox. While paused, `lookup_sandbox` reports `frozen` and the shim answers non-interactive execs (kubelet probes) without entering the guest, so the pod stays `Running` and `Ready`.",
+      "type": "object",
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "sandbox_pause"
+          ]
+        },
+        "pod": {
+          "description": "The pod, as the Kubernetes API returns it. k7d reads its probes and its `metadata.uid`. Without it k7d runs `kubectl get pods` on the node, which needs a kubeconfig that uid `k7d` can read.",
+          "default": null
+        },
+        "pod_uid": {
+          "description": "Kubernetes pod UID.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sandbox_id": {
+          "description": "CRI sandbox identity.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "description": "`resume_vm` addressed by sandbox.",
+      "type": "object",
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "sandbox_resume"
+          ]
+        },
+        "pod_uid": {
+          "description": "Kubernetes pod UID.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sandbox_id": {
+          "description": "CRI sandbox identity.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Give one sandbox its own kernel RNG state, `/etc/machine-id`, and SSH host keys. The reply is sent after the guest has finished. A second call does the work again; it does not replay the first reply. `fork_vm` does not do this: a fork keeps the source's RNG, machine id, and host keys until this op runs.\n\nName the sandbox by exactly one of `sandbox_id` / `pod_uid`. Refused while the sandbox is frozen.",
+      "type": "object",
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "sandbox_post_fork"
+          ]
+        },
+        "pod_uid": {
+          "description": "Kubernetes pod UID.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sandbox_id": {
+          "description": "CRI sandbox identity.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Advance the guest-visible clock of every VM on one cluster bridge by the same delta, so the guests' backoffs, probe periods and lease TTLs behave as if `delta_ms` had passed.\n\nThe whole cluster is paused for the write and resumed after it: a uniform jump is what etcd heartbeats, lease TTLs and TLS skew checks tolerate, a skewed one is not. Forward-only — the field is unsigned and `0` is a loud error, never a no-op.\n\nCaller contract: no guest action may be in flight. An agent `exec` running across the warp sees its guest's clock jump mid-syscall; the caller (gym, test) gates warps on quiescence.",
+      "type": "object",
+      "required": [
+        "cluster_id",
+        "delta_ms",
+        "op"
+      ],
+      "properties": {
+        "cluster_id": {
+          "description": "Cluster bridge identity given to `create_vm` as [`NetConfig::cluster_id`]. Every live VM on it is warped.",
+          "type": "string"
+        },
+        "delta_ms": {
+          "description": "Forward jump in milliseconds. Must be > 0.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "warp_clock"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Change the continuous dilation factor of every VM on one cluster bridge, so a cluster that is running out of CPU can be slowed back down without being restarted.\n\nThe whole cluster is paused for the write and resumed after it, and every member gets the *same* factor: an offset skew is bounded, a rate skew is not. The kernel refuses the change while any vCPU is runnable, which is why the pause is not optional.\n\nLowering the factor is not a rewind — the guests keep every nanosecond they have already been given (CHALLENGES #191); they only stop accumulating them so fast. Raising is the same write in the other direction, not a rewind either. `DilationPolicy` never asks for a raise; `TrackingPolicy` does. The op itself does not pick.",
+      "type": "object",
+      "required": [
+        "cluster_id",
+        "factor",
+        "op"
+      ],
+      "properties": {
+        "cluster_id": {
+          "description": "Cluster bridge identity given to `create_vm` as [`NetConfig::cluster_id`], or a `ClusterSnapshotTree` node (`{tree_id}-{node_id}`, or `tree_id` for its root — CHALLENGES #193). Every live VM on it changes rate.",
+          "type": "string"
+        },
+        "factor": {
+          "description": "Guest nanoseconds per wall nanosecond, 1..=64. 1 is stock. Needs the carried patch in `utils/kvm-dilation` above 1.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "set_dilation"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Start, switch or stop the auto-warp policy loop on one cluster: instead of being told \"+90 s\", the daemon watches the cluster and deletes its idle wall time itself.\n\nIdempotent in the sense that matters: setting a mode replaces whatever loop was running, and `off` stops it. The reply always carries the counters, so `AutoWarp { mode: off }` is also how a caller collects a finished run's accounting.",
+      "type": "object",
+      "required": [
+        "cluster_id",
+        "mode",
+        "op"
+      ],
+      "properties": {
+        "cluster_id": {
+          "description": "Cluster bridge identity given to `create_vm` as [`NetConfig::cluster_id`]. Every live VM on it takes part.",
+          "type": "string"
+        },
+        "mode": {
+          "description": "`off`, `jump` or `micro`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/AutoWarpMode"
+            }
+          ]
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "auto_warp"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Read one cluster's auto-warp counters without changing its mode.",
+      "type": "object",
+      "required": [
+        "cluster_id",
+        "op"
+      ],
+      "properties": {
+        "cluster_id": {
+          "description": "Cluster to report on.",
+          "type": "string"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "auto_warp_status"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Take or release the auto-warp hold on a cluster — the explicit form of the fifth safety check.\n\nDaemon ops need no hold: they all run under the VM registry lock, which the policy loop takes for the whole of each cycle, so no op can be in flight inside one. A caller driving a member from *outside* the daemon — a gym `exec` straight over vsock — is invisible to that lock and must say so, or its guest sees the clock jump mid-syscall.",
+      "type": "object",
+      "required": [
+        "cluster_id",
+        "hold",
+        "holder",
+        "op"
+      ],
+      "properties": {
+        "cluster_id": {
+          "description": "Cluster to hold.",
+          "type": "string"
+        },
+        "hold": {
+          "description": "`true` to take, `false` to release.",
+          "type": "boolean"
+        },
+        "holder": {
+          "description": "Who is holding, so a leaked hold names its owner. Releasing a hold nobody took is an error, not a silent no-op.",
+          "type": "string"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "auto_warp_hold"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Root a single-VM snapshot tree at a freshly booted VM.",
+      "type": "object",
+      "required": [
+        "config",
+        "op"
+      ],
+      "properties": {
+        "budget": {
+          "description": "Resource budget; [`default_tree_budget`] when omitted.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/TreeBudget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "config": {
+          "description": "Root VM parameters. `network` must be `None` — daemon-managed bridges are per-pod; networked trees are cluster trees.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/VmConfig"
+            }
+          ]
+        },
+        "dilation_config": {
+          "description": "Window, thresholds, cadence, and ladder. Omitted is today's constants. Forks inherit the source node's knobs unless they set their own. A fork that sets `cadence_ms` is refused. `fixed` validates this and still starts no thread.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DilationPolicyConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dilation_policy": {
+          "description": "Adaptive dilation loop for the root node. Omitted or `fixed` leaves the create-time factor alone. `down` and `track` sample `KVM_GET_MP_STATE` and call the live `SetDilation` path. Forks inherit it unless they set their own.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DilationPolicyMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "tree_create"
+          ]
+        },
+        "tree_id": {
+          "description": "Caller-supplied tree identity; generated when omitted.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Root a cluster snapshot tree: `vm_count` members on a tree-owned bridge, forked/suspended/resumed as one unit.",
+      "type": "object",
+      "required": [
+        "config",
+        "op",
+        "vm_count"
+      ],
+      "properties": {
+        "budget": {
+          "description": "Resource budget; [`default_tree_budget`] when omitted.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/TreeBudget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "config": {
+          "description": "Per-member VM parameters. `network` must be `None` — the tree creates and owns its own `ClusterNetwork`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/VmConfig"
+            }
+          ]
+        },
+        "dilation_config": {
+          "description": "See [`Request::TreeCreate::dilation_config`].",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DilationPolicyConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dilation_policy": {
+          "description": "Adaptive dilation loop for the root. See [`Request::TreeCreate::dilation_policy`].",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DilationPolicyMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "egress": {
+          "description": "Egress posture for the tree's bridges. Omitted = `Open` (the product default); forks inherit it. RoCEv2/Soft-RoCE note: RDMA leaving the tree is UDP/4791 — a `whitelist` policy that needs it must name port 4791.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/EgressPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ksm": {
+          "description": "Opt in to Kernel Samepage Merging on this tree's guest RAM.\n\nOff by default. Forks inherit it. When set, the process that owns the mappings (the VM broker under privilege separation, otherwise the daemon) calls `madvise(MADV_MERGEABLE)` on each `MAP_PRIVATE` keyframe mapping after the guest is running. `PR_SET_MEMORY_MERGE` is not used: it is process-wide.\n\n**Same-tenant hosts only.** KSM merges identical pages across every mergeable mapping on the host, including other trees that also opted in, and that is a cross-VM timing side channel. k7d never writes `/sys/kernel/mm/ksm`; an operator starts `ksmd`. The flag is sticky for the life of a mapping (`MADV_UNMERGEABLE` unmerges eagerly and can OOM).",
+          "default": false,
+          "type": "boolean"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "tree_create_cluster"
+          ]
+        },
+        "tree_id": {
+          "description": "Caller-supplied tree identity; generated when omitted.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "vm_count": {
+          "description": "Number of member VMs (≥ 1).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    {
+      "description": "Adopt live daemon-owned sandbox VMs + their shared a `ClusterNetwork` as a `ClusterSnapshotTree` root. The VMs must already share one cluster bridge (same `cluster_id`, distinct `vm_index`s covering `0..N-1`). On success they leave the sandbox VM registry and become tree-owned; `ClusterSnapshotTree::new_cluster` then `prepare_fork_source_in`s every member. For share-less VMs that swap replaces the member's vsock CID; virtiofs-backed VMs keep running in place (CID unchanged — see `Vm::prepare_fork_source_in`). Either way the response's `TreeCreated.guest_cids` carries the current CIDs. Fails loud on any half-wired state — missing VM, mixed bridges, non-contiguous indices, bridge refcount mismatch, already tree-owned. Validation failures put the VMs back in the registry untouched; a failure *after* extraction (snapshot or agent verification) tears the VMs and bridge down — no half-adopted state survives.",
+      "type": "object",
+      "required": [
+        "op",
+        "vm_ids"
+      ],
+      "properties": {
+        "budget": {
+          "description": "Resource budget; [`default_tree_budget`] when omitted.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/TreeBudget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dilation_config": {
+          "description": "See [`Request::TreeCreate::dilation_config`].",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DilationPolicyConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dilation_policy": {
+          "description": "Adaptive dilation loop for the adopted root. See [`Request::TreeCreate::dilation_policy`].",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DilationPolicyMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "egress": {
+          "description": "Egress posture applied to the adopted bridge. Omitted keeps the bridge's current posture (sandbox bridges are born `Open`); forks inherit whatever is set here.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/EgressPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ksm": {
+          "description": "Same opt-in as [`Request::TreeCreateCluster::ksm`]. Off when omitted. Inherited by forks. Same-tenant hosts only; k7d never writes `/sys/kernel/mm/ksm`.",
+          "default": false,
+          "type": "boolean"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "tree_adopt_cluster"
+          ]
+        },
+        "tree_id": {
+          "description": "Caller-supplied tree identity; generated when omitted.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "vm_ids": {
+          "description": "Daemon VM identifiers to adopt, in any order (sorted by `vm_index` internally).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "description": "Fork a new branch from a live or suspended tree node.",
+      "type": "object",
+      "required": [
+        "label",
+        "op",
+        "source_id",
+        "tree_id"
+      ],
+      "properties": {
+        "dilation": {
+          "description": "Child dilation factor. `None` inherits the source's. A cluster applies one factor to every member. `0` is a loud error.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "dilation_config": {
+          "description": "Child knobs. `None` inherits the source node's. A set `cadence_ms` is an error. See [`Request::TreeCreate::dilation_config`].",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DilationPolicyConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dilation_policy": {
+          "description": "Child dilation loop. `None` inherits the source node's mode (a tree created without one inherits `fixed`).",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DilationPolicyMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "description": "Human label for the new branch (also seeds its node id).",
+          "type": "string"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "tree_fork"
+          ]
+        },
+        "source_id": {
+          "description": "Node to fork from.",
+          "type": "string"
+        },
+        "tree_id": {
+          "description": "Tree identifier from `tree_create*`.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Fork N branches from the same source in one call. Single-VM trees share one dirty-bitmap capture; cluster trees run sequential warm forks (each gets its own bridge).",
+      "type": "object",
+      "required": [
+        "labels",
+        "op",
+        "source_id",
+        "tree_id"
+      ],
+      "properties": {
+        "dilation": {
+          "description": "One child factor for every branch in the batch. `None` inherits the source's.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "dilation_config": {
+          "description": "One knob set for every branch. `None` inherits. A set `cadence_ms` refuses the batch before any branch boots.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DilationPolicyConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dilation_policy": {
+          "description": "One dilation loop mode for every branch in the batch. `None` inherits the source node's. See [`Request::TreeFork`].",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DilationPolicyMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "labels": {
+          "description": "One human label per new branch (also seeds each node id). Empty is a loud error — never a silent no-op.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "tree_fork_batch"
+          ]
+        },
+        "source_id": {
+          "description": "Node to fork from.",
+          "type": "string"
+        },
+        "tree_id": {
+          "description": "Tree identifier.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Snapshot a live tree node so it can be a warm-fork source.\n\nRoot nodes are prepared at `tree_create*`. Children from `tree_fork*` are not. `tree_fork` / `tree_fork_batch` will call this on demand; the explicit op exists so a controller can show the checkpoint as its own (slow) step. Idempotent unless `refresh` is set.",
+      "type": "object",
+      "required": [
+        "node_id",
+        "op",
+        "tree_id"
+      ],
+      "properties": {
+        "node_id": {
+          "description": "Live (or suspended — resumed first) node to checkpoint.",
+          "type": "string"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "tree_prepare_fork_source"
+          ]
+        },
+        "refresh": {
+          "description": "Re-keyframe a node that already has one. The new files are a new generation; live children keep the previous path. The write is incremental against the node's own keyframe.",
+          "default": false,
+          "type": "boolean"
+        },
+        "tree_id": {
+          "description": "Tree identifier.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Non-destructive rollback: create a new branch from `node_id`'s state. Semantically equivalent to `tree_fork`.",
+      "type": "object",
+      "required": [
+        "label",
+        "node_id",
+        "op",
+        "tree_id"
+      ],
+      "properties": {
+        "label": {
+          "description": "Human label for the new branch.",
+          "type": "string"
+        },
+        "node_id": {
+          "description": "Node whose state becomes the new branch's root.",
+          "type": "string"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "tree_rollback"
+          ]
+        },
+        "tree_id": {
+          "description": "Tree identifier.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Mark a node protected from auto-eviction.",
+      "type": "object",
+      "required": [
+        "node_id",
+        "op",
+        "tree_id"
+      ],
+      "properties": {
+        "node_id": {
+          "description": "Node to protect.",
+          "type": "string"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "tree_protect"
+          ]
+        },
+        "tree_id": {
+          "description": "Tree identifier.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Clear eviction protection on a node.",
+      "type": "object",
+      "required": [
+        "node_id",
+        "op",
+        "tree_id"
+      ],
+      "properties": {
+        "node_id": {
+          "description": "Node to unprotect.",
+          "type": "string"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "tree_unprotect"
+          ]
+        },
+        "tree_id": {
+          "description": "Tree identifier.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Suspend a live node: delta written to disk, RAM freed.",
+      "type": "object",
+      "required": [
+        "node_id",
+        "op",
+        "tree_id"
+      ],
+      "properties": {
+        "node_id": {
+          "description": "Node to suspend.",
+          "type": "string"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "tree_suspend"
+          ]
+        },
+        "tree_id": {
+          "description": "Tree identifier.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Resume a suspended node. Members get **fresh vsock CIDs** — returned in the response.\n\n`clock` defaults to `wall`: the guest wakes at real now. `frozen` does not add the time the snapshot spent at rest.",
+      "type": "object",
+      "required": [
+        "node_id",
+        "op",
+        "tree_id"
+      ],
+      "properties": {
+        "clock": {
+          "description": "`wall` (default) adds the at-rest gap to kvmclock. `frozen` leaves the captured reading in place.",
+          "default": "wall",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ClockMode"
+            }
+          ]
+        },
+        "node_id": {
+          "description": "Node to resume.",
+          "type": "string"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "tree_resume"
+          ]
+        },
+        "tree_id": {
+          "description": "Tree identifier.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Delete a node and its whole subtree (disk included).",
+      "type": "object",
+      "required": [
+        "node_id",
+        "op",
+        "tree_id"
+      ],
+      "properties": {
+        "node_id": {
+          "description": "Root of the subtree to delete.",
+          "type": "string"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "tree_prune"
+          ]
+        },
+        "tree_id": {
+          "description": "Tree identifier.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Run budget-driven LRU eviction now.",
+      "type": "object",
+      "required": [
+        "op",
+        "tree_id"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "tree_auto_evict"
+          ]
+        },
+        "tree_id": {
+          "description": "Tree identifier.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "List all nodes of a tree with their metadata.",
+      "type": "object",
+      "required": [
+        "op",
+        "tree_id"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "tree_nodes"
+          ]
+        },
+        "tree_id": {
+          "description": "Tree identifier.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "List all trees the daemon owns.",
+      "type": "object",
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "tree_list"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Subscribe this connection to tree mutations. The first response is [`Response::TreeWatching`]; further lines are [`Response::TreeEvent`] until the client hangs up. `tree_id` omitted watches every tree. After this op the connection is event-only — do not send more requests on it.",
+      "type": "object",
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "tree_watch"
+          ]
+        },
+        "tree_id": {
+          "description": "Restrict to one tree; omitted / `null` = all trees.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Forget a tree: live payloads are torn down, on-disk state under the tree's directory is kept (re-openable later).",
+      "type": "object",
+      "required": [
+        "op",
+        "tree_id"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "tree_drop"
+          ]
+        },
+        "tree_id": {
+          "description": "Tree identifier.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Re-open an on-disk cluster tree left by `tree_drop` or a daemon crash. Nodes come back `NodeState::Suspended` — live KVM is not resurrected. Fails loud if `tree.json` is missing, unparseable, or the id is already in memory.",
+      "type": "object",
+      "required": [
+        "op",
+        "tree_id"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "tree_open"
+          ]
+        },
+        "tree_id": {
+          "description": "On-disk tree identity: `{tree_root_dir()}/{tree_id}/tree.json`.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Report warm-pool sizing and hit/miss counters. Always answers, even with the pool disabled (`size: 0`).",
+      "type": "object",
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "pool_status"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Host readiness: `/dev/kvm`, `/dev/vhost-vsock`, `/dev/net/tun`, cgroup v2. Same checks as `k7d doctor`. Does not create VMs.",
+      "type": "object",
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "doctor"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Replace the dilation loop mode on one node, or on every live node when `node_id` is omitted (`fixed` covers every listed node, so a ladder can be stored before anything is sampled).\n\n`config` is the same knob struct as tree create. Omitted fields stay at the module defaults. This does not ioctl the TSC multiplier — the caller sets the rate with [`Request::SetDilation`]. `fixed` stores the ladder and starts no thread.",
+      "type": "object",
+      "required": [
+        "mode",
+        "op",
+        "tree_id"
+      ],
+      "properties": {
+        "config": {
+          "description": "Ladder and the other #305 knobs. `None` is the module default.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DilationPolicyConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mode": {
+          "description": "`fixed`, `down`, or `track`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/DilationPolicyMode"
+            }
+          ]
+        },
+        "node_id": {
+          "description": "One node. `None` is every live node, or every node when `mode` is `fixed`.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "set_dilation_policy"
+          ]
+        },
+        "tree_id": {
+          "description": "Tree whose loop to arm.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Resident memory, CPU time, and running or paused state of one sandbox, or of every sandbox when both names are omitted.\n\nName a sandbox by exactly one of `sandbox_id` or `pod_uid`. Both set is an error. Neither set lists every VM that has a sandbox id. An unknown id is an error. A VM with no sandbox id is not a sandbox and is left out of the list.",
+      "type": "object",
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "usage"
+          ]
+        },
+        "pod_uid": {
+          "description": "Pod UID. Mutually exclusive with `sandbox_id`.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sandbox_id": {
+          "description": "CRI sandbox id. `None` with `pod_uid` also `None` lists every sandbox.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Copy a snapshot directory onto `dst`.\n\n`src` is one VM (`memory.bin` in the directory) or a cluster of those, and it must sit in the snapshot store. `dst` must sit in the staging directory. The source CPU profile and VMM version are `host-stamp.json` in the snapshot. This daemon measures the target. The copy is refused, before any payload byte is read, unless both are AMD, the same family, the same `k7d-bundle` profile, and the same `kvm:<api>` or `firecracker:<release>`. The profile hash clears host APIC ids first. Only chunks the destination lacks are written. Holes are not written.",
+      "type": "object",
+      "required": [
+        "dst",
+        "op",
+        "src"
+      ],
+      "properties": {
+        "dst": {
+          "description": "Destination directory, inside the staging directory.",
+          "type": "string"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "replicate_copy"
+          ]
+        },
+        "src": {
+          "description": "Source snapshot directory, inside the snapshot store.",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "description": "Copy `dir` into the snapshot store, one `snap-` id per VM.\n\n`dir` must sit in the staging directory. Same stamp refusal as `replicate_copy`. A cluster is the same loop. A member that fails removes the ids this call already published.",
+      "type": "object",
+      "required": [
+        "dir",
+        "op"
+      ],
+      "properties": {
+        "dir": {
+          "description": "Source snapshot directory, VM or cluster, inside staging.",
+          "type": "string"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "replicate_restore"
+          ]
+        }
+      }
+    },
+    {
+      "description": "Fork each restored snapshot, in order.\n\nA cluster is this list. The first failure names the id and stops the loop. `sandbox_id`, `pod_uid`, `pod_namespace`, and `pod_netns` are the fork pod. They are passed through to `fork_from_snapshot` the same way as the upgrade handoff, so the fork is registered and `sandbox_post_fork` can name it. Omit them and the fork is not registered. `sandbox_id` names one snapshot, not a cluster. A caller that omits the four fields still decodes: protocol 4 did not grow a new version. A sandbox that already runs the fork of that snapshot for that pod (its shim forked it at Create from `k7.katakate.org/resume`) gets that VM back. A sandbox that runs any other VM is refused.",
+      "type": "object",
+      "required": [
+        "op",
+        "snapshot_ids"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "replicate_fork"
+          ]
+        },
+        "pod_namespace": {
+          "description": "Kubernetes namespace of the fork pod.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pod_netns": {
+          "description": "CNI netns of the fork pod. A networked snapshot whose source was attached to a pod netns must name one.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pod_uid": {
+          "description": "Kubernetes pod UID of the fork pod.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sandbox_id": {
+          "description": "CRI sandbox identity of the fork pod. One snapshot only.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "snapshot_ids": {
+          "description": "Snapshot ids from `replicate_restore`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "AutoWarpMode": {
+      "description": "What the policy loop is doing for one cluster.",
+      "oneOf": [
+        {
+          "description": "No policy loop. `AutoWarp { mode: off }` stops a running one.",
+          "type": "string",
+          "enum": [
+            "off"
+          ]
+        },
+        {
+          "description": "Probe at `PROBE_RUN_PER_PAUSE`; when the whole cluster is provably idle, jump to just before its earliest armed deadline.",
+          "type": "string",
+          "enum": [
+            "jump"
+          ]
+        },
+        {
+          "description": "Warp by `MICRO_QUANTUM` every `MICRO_QUANTUM` regardless of idleness. Atomicity comes from the pause; the fidelity cost is timers firing late by at most the quantum.",
+          "type": "string",
+          "enum": [
+            "micro"
+          ]
+        }
+      ]
+    },
+    "Backend": {
+      "description": "VMM engine a VM runs on.\n\nSerde names are `\"native\"` and `\"firecracker\"`. [`Default`] is [`Backend::Native`], which is what an omitted field means on a persisted record. A new create uses `default_create_backend` in `control` instead, and that is Firecracker.",
+      "oneOf": [
+        {
+          "description": "In-process KVM VMM (`crates/k7d/src/vm.rs`). One trust domain per host: every VM of the host shares the daemon process.",
+          "type": "string",
+          "enum": [
+            "native"
+          ]
+        },
+        {
+          "description": "Stock Firecracker under the stock jailer.",
+          "type": "string",
+          "enum": [
+            "firecracker"
+          ]
+        }
+      ]
+    },
+    "BlockDeviceConfig": {
+      "description": "A raw virtio-blk disk image to attach to the VM.",
+      "type": "object",
+      "required": [
+        "host_path"
+      ],
+      "properties": {
+        "fstype": {
+          "description": "Filesystem type for `guest_mount` (e.g. `erofs`, `ext4`).",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "guest_mount": {
+          "description": "Mount the device inside the guest at this absolute path before containers start (`k7d.blk=`). A caller declares \"this device is the container rootfs\" by mounting an erofs image here and pointing the container bundle's `root.path` at it — the agent assembles overlay(erofs RO, tmpfs upper) for runc. Requires `fstype`; both set or both absent, validated loudly.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "host_path": {
+          "description": "Host path of the raw image file (size must be a multiple of 512).",
+          "type": "string"
+        },
+        "readonly": {
+          "description": "Attach read-only (`VIRTIO_BLK_F_RO`); guest writes are rejected.",
+          "default": false,
+          "type": "boolean"
+        }
+      }
+    },
+    "CidrPort": {
+      "description": "One whitelist entry: an IPv4 CIDR and a destination port, matched for both TCP and UDP (`RoCEv2` is UDP/4791 — name it explicitly if an ML lab needs RDMA to leave the tree).",
+      "type": "object",
+      "required": [
+        "cidr",
+        "port"
+      ],
+      "properties": {
+        "cidr": {
+          "description": "Destination IPv4 CIDR, e.g. `\"140.82.112.0/20\"` or a single address `\"10.200.0.1/32\"`.",
+          "type": "string"
+        },
+        "port": {
+          "description": "Destination port (tcp and udp).",
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0.0
+        }
+      }
+    },
+    "ClockMode": {
+      "description": "How a restore rebases the guest kvmclock.\n\n`wall` is today's behavior and the default: `KVM_SET_CLOCK` is the captured reading plus the wall time the snapshot spent at rest, scaled by the VM's dilation. `frozen` does not add that gap, so guest time stands still. A frozen guest disagrees with the real world: certificates that expired while it was paused still look valid inside it, and a certificate it issued can look not-yet-valid to a client on the host.",
+      "oneOf": [
+        {
+          "description": "Add the at-rest gap. The guest wakes at real now.",
+          "type": "string",
+          "enum": [
+            "wall"
+          ]
+        },
+        {
+          "description": "Do not add the at-rest gap.",
+          "type": "string",
+          "enum": [
+            "frozen"
+          ]
+        }
+      ]
+    },
+    "ContainerScratchConfig": {
+      "description": "One container's own writable capacity.",
+      "type": "object",
+      "required": [
+        "name",
+        "size_bytes"
+      ],
+      "properties": {
+        "name": {
+          "description": "Kubernetes container name. The agent matches it against the bundle's `io.kubernetes.cri.container-name` annotation — the guest runc name is the containerd container id, which does not exist yet when this device is declared at sandbox create.",
+          "type": "string"
+        },
+        "size_bytes": {
+          "description": "Capacity in bytes of that container's ext4 image.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "DataDiskConfig": {
+      "description": "One **named persistent** data disk.\n\n`id` is the identity that outlives the VM: the image is `<disks>/data/<id>.img` on the reflink XFS, created sparse and `mkfs.ext4`'d on first use and reused as-is on every later attach. Attaching an `id` whose image exists never reformats it, and a `size_bytes` that disagrees with the existing image is an error rather than a silent resize.",
+      "type": "object",
+      "required": [
+        "guest_mount",
+        "id",
+        "size_bytes"
+      ],
+      "properties": {
+        "guest_mount": {
+          "description": "Absolute guest path the agent mounts it at (ext4), before containers start.",
+          "type": "string"
+        },
+        "id": {
+          "description": "Persistent identity; also the image's filename component.",
+          "type": "string"
+        },
+        "size_bytes": {
+          "description": "Capacity in bytes. Must match an existing image exactly.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "DilationPolicyConfig": {
+      "description": "Caller knobs for one tree's dilation loop.\n\nOmitted fields are the module constants (`WINDOW`, `SATURATED`, `QUIET`, one second, `LADDER`). `None` for the whole struct — the request field was absent — is `PolicyConfig::default`. `fixed` still validates this and still starts no thread.",
+      "type": "object",
+      "properties": {
+        "cadence_ms": {
+          "description": "Milliseconds between samples. `None` is 1000. A fork that sets this is refused: the tree has one loop and one sleep.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "ladder": {
+          "description": "Rungs, highest first. `None` is `LADDER`.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          }
+        },
+        "quiet": {
+          "description": "Raise at this fraction or below. `None` is `QUIET`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "saturated": {
+          "description": "Drop at this fraction of vCPUs awake. `None` is `SATURATED`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "window": {
+          "description": "Observations a decision rests on. `None` is `WINDOW`.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0.0
+        }
+      }
+    },
+    "DilationPolicyMode": {
+      "description": "Which way a tree's dilation loop may move the factor.\n\nSet on `tree_create` / `tree_create_cluster` / `tree_adopt_cluster`. A fork copies the source node's mode unless the fork request sets one. [`Self::Fixed`] is the default and starts no loop, so a tree that omits the field keeps today's create-time factor.",
+      "oneOf": [
+        {
+          "description": "Do not sample and do not call `SetDilation`.",
+          "type": "string",
+          "enum": [
+            "fixed"
+          ]
+        },
+        {
+          "description": "`DilationPolicy`: drop when saturated, never raise.",
+          "type": "string",
+          "enum": [
+            "down"
+          ]
+        },
+        {
+          "description": "`TrackingPolicy`: drop when saturated, raise when quiet.",
+          "type": "string",
+          "enum": [
+            "track"
+          ]
+        }
+      ]
+    },
+    "DockerConfig": {
+      "description": "Per-VM Docker graph disk. Ephemeral scratch, reflinked on fork, deleted with the VM — never a named [`DataDiskConfig`].",
+      "type": "object",
+      "required": [
+        "graph_size_bytes"
+      ],
+      "properties": {
+        "graph_size_bytes": {
+          "description": "Capacity in bytes of the ext4 graph image.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "EgressMode": {
+      "description": "Egress posture of one tree. `Open` is the default: the `RuntimeClass` product and every legacy test run unchanged.",
+      "oneOf": [
+        {
+          "description": "Today's behaviour — WAN + CNI egress allowed.",
+          "type": "string",
+          "enum": [
+            "open"
+          ]
+        },
+        {
+          "description": "No WAN egress; CNI/pod-net (intra-node) still forwarded.",
+          "type": "string",
+          "enum": [
+            "deny"
+          ]
+        },
+        {
+          "description": "Only [`EgressPolicy::allow`] CIDR:port pairs (and [`EgressPolicy::allow_dns`]) leave the tree.",
+          "type": "string",
+          "enum": [
+            "whitelist"
+          ]
+        }
+      ]
+    },
+    "EgressPolicy": {
+      "description": "Per-tree egress policy, threaded from the tree control op (`tree_create_cluster` / `tree_adopt_cluster`; forks inherit their source's policy) into `TreeNetJail::install`.",
+      "type": "object",
+      "properties": {
+        "allow": {
+          "description": "Whitelist-only: destination CIDR:port pairs allowed out.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/CidrPort"
+          }
+        },
+        "allow_dns": {
+          "description": "Whitelist-only: resolver allowed on udp/tcp 53.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "ipv4"
+        },
+        "mode": {
+          "description": "The posture. Default [`EgressMode::Open`].",
+          "default": "open",
+          "allOf": [
+            {
+              "$ref": "#/definitions/EgressMode"
+            }
+          ]
+        }
+      }
+    },
+    "NetConfig": {
+      "description": "Network parameters for a VM.\n\nWhen present, the daemon creates (or joins) the shared cluster bridge `k7-br-{cluster_id}`, allocates a TAP on it, and — when `pod_netns` is given — moves the TAP into the CNI pod netns with the bridge + NAT plumbing. Bridges are refcounted across VMs so the first pod deleted in a cluster no longer tears the shared bridge down under its peers.",
+      "type": "object",
+      "required": [
+        "cluster_id"
+      ],
+      "properties": {
+        "cluster_id": {
+          "description": "Cluster identity — names the shared bridge. Single-VM pods pass their sandbox ID here (bridge lives and dies with the pod).",
+          "type": "string"
+        },
+        "pod_netns": {
+          "description": "CNI-assigned pod netns path to attach the TAP into. The daemon reads the pod IP from `eth0` inside the netns. When set, a failed attach fails `create_vm` (the VM and bridge slot are torn down). Omit the field (`None`) when there is no CNI — host-bridge networking is then correct and `pod_netns_attached` is `false`.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "vm_index": {
+          "description": "Reuse a specific `vm_index` (fork pods keep the source VM's IP/MAC). `None` allocates the next free index.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "ShareConfig": {
+      "description": "A virtiofs share to plumb into the VM.",
+      "type": "object",
+      "required": [
+        "guest_mount",
+        "host_dir"
+      ],
+      "properties": {
+        "guest_mount": {
+          "description": "Mount point inside the guest.",
+          "type": "string"
+        },
+        "host_dir": {
+          "description": "Host directory to export.",
+          "type": "string"
+        },
+        "readonly": {
+          "description": "Whether the guest mounts it read-only.",
+          "default": false,
+          "type": "boolean"
+        }
+      }
+    },
+    "Transport": {
+      "description": "Which bus a VM's virtio devices sit on. Chosen once per VM; the two never mix inside one guest.",
+      "oneOf": [
+        {
+          "description": "virtio-mmio, version 2 — every k7d guest so far.",
+          "type": "string",
+          "enum": [
+            "mmio"
+          ]
+        },
+        {
+          "description": "virtio-pci modern functions behind the legacy bus in this module.",
+          "type": "string",
+          "enum": [
+            "pci"
+          ]
+        }
+      ]
+    },
+    "TreeBudget": {
+      "description": "Resource budget for a snapshot tree.",
+      "type": "object",
+      "required": [
+        "max_chain_depth",
+        "max_disk_bytes",
+        "max_live_ram_bytes",
+        "max_live_vms"
+      ],
+      "properties": {
+        "max_chain_depth": {
+          "description": "Max *restore-chain* depth (non-checkpoint hops to the nearest `has_base_snapshot` ancestor) before consolidation. Recommended: 1. Not tree-graph / search depth — a graph of root→child→grandchild is legal while this stays 1. The quantity capped is `restore_chain_depth`; the orchestrators enforce it on `resume`.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "max_disk_bytes": {
+          "description": "Max disk usage for `base.mem` + `delta.pack` across all nodes, in bytes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "max_live_ram_bytes": {
+          "description": "Max non-reclaimable RAM across live VMs, in bytes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "max_live_vms": {
+          "description": "Max concurrent live VMs.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        }
+      }
+    },
+    "VmConfig": {
+      "description": "VM creation parameters supplied by a control-plane client.",
+      "type": "object",
+      "properties": {
+        "backend": {
+          "description": "VMM engine for a new VM. Omitted is Firecracker: each VM gets its own jail. `\"native\"` is the in-process KVM VMM, and only when the caller sets it. Native keeps every VM of a host in one process, which is one trust domain per host. Virtiofs is refused on Firecracker. A sandbox record or a snapshot does not use this default: an absent field there is still native, so a 0.11.0 native sandbox restores on native.",
+          "default": "firecracker",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Backend"
+            }
+          ]
+        },
+        "block_devices": {
+          "description": "virtio-blk disk images, in device order (`/dev/vda`, `/dev/vdb`, …).",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/BlockDeviceConfig"
+          }
+        },
+        "cmdline": {
+          "description": "Replacement kernel command line. `None` keeps the builder's busybox/`rdinit=/init` default. A guest with a different init contract (Ubuntu `root=/dev/vda`, `k7d.k3s=`) must set this; there is no merge.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "container_scratch": {
+          "description": "Containers that get their **own** writable image instead of a directory on the shared sandbox scratch, so that a container which fills its writable layer cannot starve its siblings. Empty (the default) reproduces exactly.\n\nEach entry costs one more virtio-blk device out of the guest's MMIO budget, which is why it is opt-in per container rather than the default for all of them.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ContainerScratchConfig"
+          }
+        },
+        "cpu_period": {
+          "description": "CFS period in µs for `cpu_quota`.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "cpu_quota": {
+          "description": "Host CFS quota in µs per period, applied to the VM's vCPU threads via a dedicated threaded cgroup under the daemon's own cgroup. `None` = uncapped. Requires `cpu_period`.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "data_disks": {
+          "description": "**Named persistent** disks to attach, in declaration order after `block_devices`. Unlike `scratch_size_bytes` these outlive the VM: `stop_vm` leaves the image on the reflink XFS, and only an explicit `delete_data_disk` (or the age-gated sweep of a vanished test run) removes it. Empty (the default) reproduces today's all-ephemeral behaviour exactly.\n\nAn `id` is exclusive while a VM holding it is live: a second `create_vm` with the same id fails until `stop_vm`. Warm forks are unaffected — they reflink the image into the child and never share the parent's file.\n\nEach entry costs one virtio-blk device out of the guest's MMIO budget, like a per-container scratch disk.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DataDiskConfig"
+          }
+        },
+        "dilation": {
+          "description": "Continuous time dilation: guest time runs this many times faster than wall time, for the whole life of the VM. Absent or 1 is stock. Every member of a cluster is created from one `VmConfig`, so a cluster is dilated in lockstep by construction — the same invariant `WarpClock` keeps for offsets.\n\nA host without the carried KVM patch fails VM creation instead of running the guest at 1x.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "docker": {
+          "description": "When `Some`, attach a per-VM Docker graph scratch disk as the last read-write virtio-blk device, mounted at `crate::disks::DOCKER_GRAPH_GUEST_MOUNT`, and put `k7d.docker=1` on the kernel cmdline so the agent supervises dockerd. `None` (the default) is today's behaviour.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DockerConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fc_shared_load_mem": {
+          "description": "Firecracker trees only, off by default: stage every fork child's `load.mem` as a hard link of the source's `restore-N.mem` instead of a reflink, so siblings fault one page cache instead of one each. Co-resident children then share read-only physical pages, the same Flush+Reload exposure as KSM: same-tenant trees only. Children inherit it. Refused by `tree_create` on the native backend, whose siblings already map one keyframe file.",
+          "default": false,
+          "type": "boolean"
+        },
+        "guest_dirs": {
+          "description": "Absolute guest tmpfs directories the agent creates at boot (`k7d.mkdir=`) — emptyDir volume backing.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "initrd": {
+          "description": "Initramfs path. Falls back to env `K7D_INITRD` only when the caller did not set a `root=` disk boot (see `crate::config::resolve_vm_guest`). Empty/omitted on an Ubuntu node (`block_devices` + cmdline `root=`) is *no* initrd — never the `RuntimeClass` busybox pair (CHALLENGES #72).",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kernel": {
+          "description": "Guest kernel path. Falls back to env `K7D_KERNEL`.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "memory_mb": {
+          "description": "Guest RAM in MiB.",
+          "default": 256,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "network": {
+          "description": "Optional network attachment (bridge + TAP + pod netns).",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/NetConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pod_namespace": {
+          "description": "Kubernetes namespace of that pod. Stored on the snapshot record so a later list can attribute it after the sandbox is gone.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pod_uid": {
+          "description": "Kubernetes pod UID of the sandbox, so the `sandbox_*` ops can be addressed by what a Kubernetes client knows.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sandbox_id": {
+          "description": "Optional caller-supplied sandbox identity, echoed in `list_vms` so a shim can find its VM after a restart.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scratch_size_bytes": {
+          "description": "Capacity in bytes of this sandbox's writable scratch disk. The daemon provisions a sparse ext4 image on the reflink loopback XFS, attaches it as the LAST read-write virtio-blk device, and the guest agent puts every container's overlay `upper`/`work` on it — so container writes land on the host instead of guest RAM.\n\n`None` means \"no scratch disk\": the guest agent falls back to a small, explicitly bounded tmpfs and says so loudly. Callers that run containers (the shim always does) should set this; the default lives in the shim (`k7d.katakate.org/scratch-size`) and is deliberately independent of `memory_mb`.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "transport": {
+          "description": "Which bus the guest's virtio devices sit on. Omitted / `\"mmio\"` is virtio-mmio, what every k7d guest so far boots. `\"pci\"` puts them behind a legacy PCI bus for kernels built without `CONFIG_VIRTIO_MMIO` (RHCOS); the caller's `cmdline` must then drop `pci=off` (and, on native, keep `noapic`). On Firecracker it is Firecracker's own bus (`--enable-pci`: ACPI, MSI-X).",
+          "default": "mmio",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Transport"
+            }
+          ]
+        },
+        "vcpus": {
+          "description": "Guest vCPU count (derived from the pod's CPU limit; Honored by the VMM — the guest boots with this many CPUs, discovered via an MP table when > 1). The host-side CFS quota below still enforces the pod's CPU limit across all vCPU threads. Multi-vCPU VMs snapshot/fork/checkpoint like single-vCPU ones, and are pool-served when the pool's prefill config carries the same vCPU count.",
+          "default": 1,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "virtiofs": {
+          "description": "virtiofs shares; the first is the primary (`k7fs`).",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ShareConfig"
+          }
+        },
+        "vsock": {
+          "description": "Whether to attach a vhost-vsock device (needed for the agent).",
+          "default": true,
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

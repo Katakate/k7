@@ -1,0 +1,29 @@
+{
+  "read_only": true,
+  "request": {
+    "op": "tree_list"
+  },
+  "reply": {
+    "status": "tree_list",
+    "trees": [
+      {
+        "tree_id": "tree-1",
+        "kind": "vm",
+        "nodes": 1,
+        "usage": {
+          "live_vm_count": 1,
+          "live_ram_bytes": 536870912,
+          "disk_bytes": 4096,
+          "total_nodes": 1,
+          "live_node_count": 1
+        },
+        "budget": {
+          "max_live_vms": 8,
+          "max_live_ram_bytes": 8589934592,
+          "max_disk_bytes": 34359738368,
+          "max_chain_depth": 1
+        }
+      }
+    ]
+  }
+}

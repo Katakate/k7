@@ -1,0 +1,24 @@
+{
+  "read_only": false,
+  "request": {
+    "op": "tree_resume",
+    "tree_id": "tree-1",
+    "node_id": "root",
+    "clock": "wall"
+  },
+  "reply": {
+    "status": "tree_resumed",
+    "node_id": "root",
+    "guest_cids": [
+      44
+    ],
+    "agent_endpoints": [
+      {
+        "vsock": {
+          "cid": 44
+        }
+      }
+    ],
+    "at_rest_ms": 10000
+  }
+}
